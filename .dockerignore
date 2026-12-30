@@ -1,0 +1,7 @@
+target/
+models/
+.git/
+*.wav
+*.mp3
+*.ogg
+*.m4a

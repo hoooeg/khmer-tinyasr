@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khmer TinyASR · Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Kantumruy+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0c0e13;
+    --bg-elev: #141821;
+    --bg-card: #181d28;
+    --bg-hover: #212838;
+    --border: #273043;
+    --border-strong: #374460;
+    --text: #eef2f8;
+    --text-muted: #9aa7bd;
+    --text-faint: #67748b;
+    --accent: #4f8cff;
+    --accent-soft: rgba(79, 140, 255, 0.14);
+    --green: #2dd4a4;
+    --green-soft: rgba(45, 212, 164, 0.14);
+    --red: #ff5c6c;
+    --red-soft: rgba(255, 92, 108, 0.16);
+    --amber: #f5b942;
+    --hl: rgba(79, 140, 255, 0.34);
+    --radius: 14px;
+    --radius-sm: 10px;
+    --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-km: "Kantumruy Pro", "Khmer OS Battambang", "Leelawadee UI", "Noto Sans Khmer", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
+
+  .app { max-width: 1020px; margin: 0 auto; padding: 28px 20px 64px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: linear-gradient(135deg, #4f8cff 0%, #2dd4a4 100%);
+    display: grid; place-items: center; color: #08101c;
+    font-family: var(--font-km); font-weight: 700; font-size: 16px;
+    box-shadow: 0 8px 24px rgba(79, 140, 255, 0.25);
+  }
+  h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+  .subtitle { margin: 2px 0 0; font-size: 13px; color: var(--text-muted); }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+    background: var(--green-soft); border: 1px solid rgba(45, 212, 164, 0.28);
+    color: var(--green); font-size: 12px; font-weight: 600;
+  }
+  .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 18px; min-width: 0; }
+
+  .controls-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 14px; }
+  .field { min-width: 0; }
+  .field label { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 6px; }
+
+  select, input[type="text"], input[type="password"], textarea {
+    width: 100%; background: var(--bg-elev); color: var(--text); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 9px 12px; font: 14px var(--font-ui); outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  select:focus, input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  .extra-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 14px; }
+
+  .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin: -4px -20px 18px; padding: 0 20px; }
+  .tab { background: none; border: none; border-bottom: 2px solid transparent; color: var(--text-muted); font: 600 14px var(--font-ui); padding: 10px 14px 12px; cursor: pointer; transition: color 0.15s, border-color 0.15s; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .pane { display: none; }
+  .pane.active { display: block; }
+
+  .mic-box { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 0 4px; }
+  .mic-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 10px 18px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
+    background: var(--bg-elev); color: var(--text); font: 600 14px var(--font-ui); cursor: pointer; transition: all 0.15s;
+  }
+  .btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--accent); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
+  .btn-record { background: var(--red); border-color: var(--red); color: #fff; padding: 12px 24px; font-size: 15px; box-shadow: 0 6px 20px rgba(255, 92, 108, 0.3); }
+  .btn-record.recording { animation: pulse 1.3s infinite; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(255, 92, 108, 0.55); }
+    70% { box-shadow: 0 0 0 14px rgba(255, 92, 108, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(255, 92, 108, 0); }
+  }
+  .rec-timer { font-family: var(--font-mono); font-size: 16px; color: var(--text-muted); min-width: 72px; text-align: center; }
+
+  canvas#wave { width: 100%; max-width: 680px; height: 72px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+
+  .dropzone {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; border: 2px dashed var(--border-strong); border-radius: var(--radius);
+    padding: 36px 20px; text-align: center; cursor: pointer;
+    transition: border-color 0.15s, background 0.15s; background: var(--bg-elev);
+  }
+  .dropzone:hover, .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
+  .dropzone input { display: none; }
+  .dropzone-title { font-size: 15px; font-weight: 600; }
+  .dropzone-sub { font-size: 13px; color: var(--text-muted); }
+
+  .status-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 14px; border-radius: var(--radius-sm); background: var(--bg-elev); border: 1px solid var(--border);
+    margin-bottom: 16px; font-size: 13px; color: var(--text-muted);
+  }
+  .status-bar.error { background: var(--red-soft); border-color: rgba(255, 92, 108, 0.4); color: #ff9da6; }
+  .status-bar.busy { background: var(--accent-soft); border-color: rgba(79, 140, 255, 0.4); color: #a9c7ff; }
+
+  .spinner {
+    width: 14px; height: 14px; border: 2px solid rgba(169, 199, 255, 0.3); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin 0.7s linear infinite; display: inline-block; vertical-align: middle; margin-right: 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  audio#player { width: 100%; margin-bottom: 16px; border-radius: 8px; height: 40px; }
+
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .metric { background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; min-width: 0; }
+  .metric-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-faint); margin-bottom: 4px; }
+  .metric-value { font-family: var(--font-mono); font-size: 16px; font-weight: 600; color: var(--text); }
+  .metric-value.good { color: var(--green); }
+  .metric-value.warn { color: var(--amber); }
+
+  .transcript-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .transcript-head h2 { margin: 0; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+  .transcript-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .transcript-box {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 18px 20px; min-height: 110px; font-family: var(--font-km); font-size: 22px; line-height: 1.95;
+    color: var(--text); overflow-wrap: anywhere; word-break: break-word;
+  }
+  .transcript-empty { font-family: var(--font-ui); font-size: 14px; color: var(--text-faint); line-height: 1.5; }
+
+  .w { cursor: pointer; border-radius: 4px; padding: 1px 0; transition: background 0.1s; }
+  .w:hover { background: rgba(79, 140, 255, 0.22); }
+  .w.active { background: var(--hl); color: #fff; box-shadow: 0 0 0 2px var(--hl); }
+
+  .units-panel { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; display: none; }
+  .units-panel.open { display: block; }
+  .units-grid { display: flex; flex-wrap: wrap; gap: 6px; max-height: 240px; overflow-y: auto; padding: 2px; }
+  .unit-chip {
+    display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 9px; border-radius: 8px;
+    background: var(--bg-elev); border: 1px solid var(--border); cursor: pointer;
+  }
+  .unit-chip:hover, .unit-chip.active { border-color: var(--accent); background: var(--accent-soft); }
+  .unit-text { font-family: var(--font-km); font-size: 15px; color: var(--text); }
+  .unit-time { font-family: var(--font-mono); font-size: 11px; color: var(--text-faint); }
+
+  pre.code-box {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 12px 14px; overflow-x: auto; font: 12.5px/1.55 var(--font-mono); color: #cfd8e8; margin: 10px 0 0;
+  }
+  details summary { cursor: pointer; font-size: 13px; color: var(--text-muted); user-select: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo">ខ្មែរ</div>
+      <div>
+        <h1>Khmer TinyASR</h1>
+        <p class="subtitle">Open-source Khmer speech-to-text · Hot INT4 Zipformer (`en-km.tzf`) · OpenAI-compatible API</p>
+      </div>
+    </div>
+    <div class="badge" id="engineBadge"><span class="dot"></span> Connecting…</div>
+  </header>
+
+  <section class="card">
+    <div class="controls-grid">
+      <div class="field">
+        <label for="langSelect">Language</label>
+        <select id="langSelect">
+          <option value="km" selected>km — Khmer (ខ្មែរ)</option>
+          <option value="en">en — English</option>
+          <option value="auto">auto — Detect via tinylid</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="modeSelect">Decoding Mode</label>
+        <select id="modeSelect">
+          <option value="file" selected>File (Full-context · Fastest)</option>
+          <option value="streaming">Streaming (Live Session)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="beamSelect">Beam Width</label>
+        <select id="beamSelect">
+          <option value="4" selected>Beam 4 (Best Accuracy)</option>
+          <option value="1">Beam 1 (Greedy · Fastest)</option>
+        </select>
+      </div>
+      <div class="field" id="apiKeyField" style="display: none;">
+        <label for="apiKeyInput">API Key</label>
+        <input type="password" id="apiKeyInput" placeholder="Bearer token">
+      </div>
+    </div>
+
+    <div class="extra-row">
+      <div class="field">
+        <label for="hotwordsInput">Optional Hotwords / Context Prompt (comma-separated)</label>
+        <input type="text" id="hotwordsInput" placeholder="e.g. ABA PayWay, ភ្នំពេញ, Sentinel Range">
+      </div>
+      <div class="field">
+        <label for="refInput">Optional Expected Khmer Reference (for CER check)</label>
+        <input type="text" id="refInput" placeholder="Paste ground-truth Khmer text to compute CER">
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="tabs">
+      <button class="tab active" data-tab="mic">Microphone</button>
+      <button class="tab" data-tab="upload">Upload Audio File</button>
+      <button class="tab" data-tab="api">API Quickstart</button>
+    </div>
+
+    <div class="pane active" id="pane-mic">
+      <div class="mic-box">
+        <canvas id="wave" width="680" height="72"></canvas>
+        <div class="mic-controls">
+          <button class="btn btn-record" id="recBtn">● Start Recording</button>
+          <span class="rec-timer" id="recTimer">00:00.0</span>
+        </div>
+        <div style="font-size: 12px; color: var(--text-muted);">
+          Audio is encoded to 16 kHz mono WAV in-browser and sent to <code>POST /v1/audio/transcriptions</code>.
+        </div>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-upload">
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept="audio/*,video/*,.wav,.mp3,.ogg,.flac,.m4a,.webm">
+        <div class="dropzone-title">Drop an audio or video file here, or click to browse</div>
+        <div class="dropzone-sub">WAV, MP3, OGG, FLAC, M4A decoded natively in Rust (browser fallback for video/WebM)</div>
+      </label>
+    </div>
+
+    <div class="pane" id="pane-api">
+      <div style="font-size: 13px; color: var(--text-muted);">Drop-in compatible with OpenAI Whisper SDKs — point <code>base_url</code> to this server:</div>
+      <pre class="code-box" id="apiSnippet"></pre>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="status-bar" id="statusBar">
+      <span id="statusText">Record from your microphone or upload a Khmer audio file to test.</span>
+      <span id="sourceLabel" style="font-family: var(--font-mono); font-size: 12px;"></span>
+    </div>
+
+    <audio id="player" controls style="display: none;"></audio>
+
+    <div class="metrics" id="metricsRow" style="display: none;">
+      <div class="metric"><div class="metric-label">Audio Duration</div><div class="metric-value" id="mDur">—</div></div>
+      <div class="metric"><div class="metric-label">Inference Time</div><div class="metric-value" id="mTime">—</div></div>
+      <div class="metric"><div class="metric-label">Speed</div><div class="metric-value good" id="mSpeed">—</div></div>
+      <div class="metric"><div class="metric-label">tinylid Detect</div><div class="metric-value" id="mLid">—</div></div>
+      <div class="metric" id="mCerWrap" style="display: none;"><div class="metric-label">Norm. CER</div><div class="metric-value" id="mCer">—</div></div>
+    </div>
+
+    <div class="transcript-head">
+      <h2>Transcript <span style="font-weight: 400; text-transform: none; color: var(--text-faint); font-size: 12px;">(click any Khmer syllable to seek)</span></h2>
+      <div class="transcript-actions">
+        <button class="btn btn-sm" id="toggleUnitsBtn" disabled>Timestamps (0)</button>
+        <button class="btn btn-sm" id="toggleJsonBtn" disabled>Raw JSON</button>
+        <button class="btn btn-sm" id="copyBtn" disabled>Copy Text</button>
+      </div>
+    </div>
+
+    <div class="transcript-box" id="transcriptBox">
+      <span class="transcript-empty">Your Khmer transcript will appear here…</span>
+    </div>
+
+    <div class="units-panel" id="unitsPanel">
+      <div class="units-grid" id="unitsGrid"></div>
+    </div>
+
+    <div class="units-panel" id="jsonPanel">
+      <pre class="code-box" id="jsonBox"></pre>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let currentUnits = [];
+let currentTranscript = "";
+let currentAudioUrl = null;
+
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    $("pane-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function setStatus(text, kind = "idle", source = "") {
+  const bar = $("statusBar");
+  bar.className = "status-bar" + (kind === "error" ? " error" : kind === "busy" ? " busy" : "");
+  $("statusText").innerHTML = kind === "busy" ? `<span class="spinner"></span>${escapeHtml(text)}` : escapeHtml(text);
+  if (source !== null) $("sourceLabel").textContent = source;
+}
+
+async function loadHealth() {
+  const origin = window.location.origin;
+  $("apiSnippet").textContent =
+`# cURL
+curl -X POST ${origin}/v1/audio/transcriptions \\
+  -F "file=@khmer.wav" \\
+  -F "language=km" \\
+  -F "response_format=verbose_json"
+
+# Python (OpenAI SDK)
+from openai import OpenAI
+client = OpenAI(base_url="${origin}/v1", api_key="local")
+res = client.audio.transcriptions.create(
+    model="khmer-tinyasr-v1",
+    file=open("khmer.wav", "rb"),
+    language="km",
+)
+print(res.text)`;
+
+  try {
+    const res = await fetch("/health");
+    const h = await res.json();
+    $("engineBadge").innerHTML = `<span class="dot"></span> v${h.version} · en-km.tzf Hot (${h.threads} threads)`;
+    if (h.auth_enabled) {
+      $("apiKeyField").style.display = "block";
+    }
+  } catch (err) {
+    $("engineBadge").textContent = "Server offline";
+    setStatus("Could not reach /health: " + err.message, "error");
+  }
+}
+
+function setPlayerSource(url) {
+  if (currentAudioUrl && currentAudioUrl.startsWith("blob:")) URL.revokeObjectURL(currentAudioUrl);
+  currentAudioUrl = url;
+  const p = $("player");
+  p.src = url;
+  p.style.display = "block";
+}
+
+async function sendTranscription(fileBlob, filename) {
+  setPlayerSource(URL.createObjectURL(fileBlob));
+  setStatus(`Transcribing ${filename} (${$("langSelect").value}, ${$("modeSelect").value})…`, "busy", filename);
+
+  const form = new FormData();
+  form.append("file", fileBlob, filename);
+  form.append("model", "khmer-tinyasr-v1");
+  form.append("language", $("langSelect").value);
+  form.append("mode", $("modeSelect").value);
+  form.append("beam", $("beamSelect").value);
+  form.append("response_format", "verbose_json");
+
+  const hw = $("hotwordsInput").value.trim();
+  if (hw) form.append("hotwords", hw);
+  const ref = $("refInput").value.trim();
+  if (ref) form.append("reference", ref);
+
+  const headers = {};
+  const key = $("apiKeyInput").value.trim();
+  if (key) headers["Authorization"] = "Bearer " + key;
+
+  try {
+    const res = await fetch("/v1/audio/transcriptions", { method: "POST", headers, body: form });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error?.message || "Transcription failed");
+    renderResult(data, filename);
+  } catch (err) {
+    setStatus(err.message, "error", filename);
+  }
+}
+
+function renderResult(data, label) {
+  currentUnits = data.units || [];
+  currentTranscript = data.text || "";
+
+  $("metricsRow").style.display = "grid";
+  $("mDur").textContent = `${data.duration.toFixed(2)}s`;
+  $("mTime").textContent = `${(data.metrics.inference_sec * 1000).toFixed(0)} ms`;
+  $("mSpeed").textContent = `${data.metrics.speed_x_realtime.toFixed(1)}× RT`;
+  if (data.language_detection) {
+    $("mLid").textContent = `${data.language_detection.detected} (${(data.language_detection.probability * 100).toFixed(1)}%)`;
+  } else {
+    $("mLid").textContent = "—";
+  }
+
+  if (data.cer) {
+    $("mCerWrap").style.display = "block";
+    $("mCer").textContent = `${data.cer.cer_pct.toFixed(2)}%`;
+    $("mCer").className = "metric-value " + (data.cer.cer_pct <= 10 ? "good" : data.cer.cer_pct <= 25 ? "warn" : "");
+  } else {
+    $("mCerWrap").style.display = "none";
+  }
+
+  const box = $("transcriptBox");
+  box.innerHTML = "";
+  const grid = $("unitsGrid");
+  grid.innerHTML = "";
+
+  if (currentUnits.length === 0) {
+    box.innerHTML = `<span class="transcript-empty">(No speech detected)</span>`;
+  } else {
+    currentUnits.forEach((u, idx) => {
+      if (idx > 0 && !u.join && !u.text.startsWith("\n")) box.appendChild(document.createTextNode(" "));
+      const span = document.createElement("span");
+      span.className = "w";
+      span.title = `${u.start.toFixed(2)}s – ${u.end.toFixed(2)}s`;
+      span.textContent = u.text;
+      span.addEventListener("click", () => seekTo(u.start));
+      box.appendChild(span);
+
+      const chip = document.createElement("div");
+      chip.className = "unit-chip";
+      chip.innerHTML = `<span class="unit-text">${escapeHtml(u.text)}</span><span class="unit-time">${u.start.toFixed(2)}s</span>`;
+      chip.addEventListener("click", () => seekTo(u.start));
+      grid.appendChild(chip);
+    });
+  }
+
+  $("jsonBox").textContent = JSON.stringify(data, null, 2);
+  $("toggleUnitsBtn").disabled = currentUnits.length === 0;
+  $("toggleUnitsBtn").textContent = `Timestamps (${currentUnits.length})`;
+  $("toggleJsonBtn").disabled = false;
+  $("copyBtn").disabled = !currentTranscript;
+
+  setStatus(`Done · lang=${data.language} · mode=${data.mode} · beam=${data.beam}`, "idle", label);
+}
+
+function seekTo(sec) {
+  const p = $("player");
+  if (!p.src) return;
+  p.currentTime = Math.max(0, sec);
+  p.play().catch(() => {});
+}
+
+$("player").addEventListener("timeupdate", () => {
+  const t = $("player").currentTime;
+  const spans = $("transcriptBox").querySelectorAll(".w");
+  const chips = $("unitsGrid").querySelectorAll(".unit-chip");
+  for (let i = 0; i < currentUnits.length; i++) {
+    const u = currentUnits[i];
+    const on = t >= u.start - 0.03 && t <= u.end + 0.08;
+    if (spans[i]) spans[i].classList.toggle("active", on);
+    if (chips[i]) chips[i].classList.toggle("active", on);
+  }
+});
+
+$("toggleUnitsBtn").addEventListener("click", () => $("unitsPanel").classList.toggle("open"));
+$("toggleJsonBtn").addEventListener("click", () => $("jsonPanel").classList.toggle("open"));
+$("copyBtn").addEventListener("click", async () => {
+  if (!currentTranscript) return;
+  try {
+    await navigator.clipboard.writeText(currentTranscript);
+    $("copyBtn").textContent = "Copied!";
+    setTimeout(() => ($("copyBtn").textContent = "Copy Text"), 1400);
+  } catch {}
+});
+
+function encodeWav16k(samples, sampleRate = 16000) {
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buf);
+  const ws = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  ws(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); ws(8, "WAVE");
+  ws(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  ws(36, "data"); view.setUint32(40, samples.length * 2, true);
+  let off = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    off += 2;
+  }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+async function decodeTo16kWavBrowser(file) {
+  const arr = await file.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  try {
+    const decoded = await ctx.decodeAudioData(arr);
+    const len = Math.max(1, Math.ceil(decoded.duration * 16000));
+    const offline = new OfflineAudioContext(1, len, 16000);
+    const src = offline.createBufferSource();
+    src.buffer = decoded; src.connect(offline.destination); src.start(0);
+    const rendered = await offline.startRendering();
+    return encodeWav16k(rendered.getChannelData(0), 16000);
+  } finally { ctx.close(); }
+}
+
+const dz = $("dropzone");
+async function handleFile(file) {
+  if (!file) return;
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (["wav", "mp3", "ogg", "flac", "m4a"].includes(ext)) {
+    await sendTranscription(file, file.name);
+  } else {
+    setStatus(`Decoding ${file.name} in browser…`, "busy", file.name);
+    try {
+      const wav = await decodeTo16kWavBrowser(file);
+      await sendTranscription(wav, file.name + ".wav");
+    } catch (err) {
+      setStatus("Could not decode media file: " + err.message, "error", file.name);
+    }
+  }
+}
+$("fileInput").addEventListener("change", e => handleFile(e.target.files[0]));
+dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("dragover"); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+
+let isRecording = false, audioCtx = null, recStream = null, recNode = null, recSource = null, analyser = null;
+let recChunks = [], recSampleRate = 48000, recStartTs = 0, recTimerId = null, waveRaf = null;
+
+function drawIdleWave() {
+  const c = $("wave"), g = c.getContext("2d");
+  g.clearRect(0, 0, c.width, c.height);
+  g.strokeStyle = "#273043"; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(0, c.height / 2); g.lineTo(c.width, c.height / 2); g.stroke();
+}
+drawIdleWave();
+
+function drawWave() {
+  if (!analyser || !isRecording) return;
+  const c = $("wave"), g = c.getContext("2d");
+  const data = new Uint8Array(analyser.fftSize);
+  analyser.getByteTimeDomainData(data);
+  g.clearRect(0, 0, c.width, c.height);
+  g.strokeStyle = "#4f8cff"; g.lineWidth = 2.2; g.beginPath();
+  const slice = c.width / data.length;
+  for (let i = 0; i < data.length; i++) {
+    const y = (data[i] / 128.0) * (c.height / 2);
+    if (i === 0) g.moveTo(0, y); else g.lineTo(i * slice, y);
+  }
+  g.stroke();
+  waveRaf = requestAnimationFrame(drawWave);
+}
+
+function downsampleTo16k(chunks, srcRate) {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const merged = new Float32Array(total);
+  let off = 0;
+  for (const c of chunks) { merged.set(c, off); off += c.length; }
+  if (srcRate === 16000) return merged;
+  const ratio = srcRate / 16000, outLen = Math.round(merged.length / ratio);
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio, idx = Math.floor(pos), frac = pos - idx;
+    const a = merged[idx] || 0, b = merged[idx + 1] ?? a;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+
+$("recBtn").addEventListener("click", async () => {
+  const btn = $("recBtn");
+  if (!isRecording) {
+    try {
+      recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      recSampleRate = audioCtx.sampleRate;
+      recSource = audioCtx.createMediaStreamSource(recStream);
+      analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024;
+      recNode = audioCtx.createScriptProcessor(4096, 1, 1);
+      recChunks = [];
+      recNode.onaudioprocess = e => { if (isRecording) recChunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+      recSource.connect(analyser); analyser.connect(recNode); recNode.connect(audioCtx.destination);
+      isRecording = true; recStartTs = performance.now();
+      btn.textContent = "■ Stop & Transcribe"; btn.classList.add("recording");
+      setStatus("Recording from microphone… click Stop when finished.", "busy", "mic");
+      recTimerId = setInterval(() => {
+        const s = (performance.now() - recStartTs) / 1000;
+        $("recTimer").textContent = `${Math.floor(s / 60).toString().padStart(2, "0")}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+      }, 100);
+      drawWave();
+    } catch (err) {
+      setStatus("Microphone unavailable: " + err.message, "error", "mic");
+    }
+  } else {
+    isRecording = false; clearInterval(recTimerId); cancelAnimationFrame(waveRaf);
+    btn.textContent = "● Start Recording"; btn.classList.remove("recording");
+    if (recNode) recNode.disconnect();
+    if (analyser) analyser.disconnect();
+    if (recSource) recSource.disconnect();
+    if (recStream) recStream.getTracks().forEach(t => t.stop());
+    if (audioCtx) { audioCtx.close(); audioCtx = null; }
+    drawIdleWave();
+    const pcm16k = downsampleTo16k(recChunks, recSampleRate);
+    if (pcm16k.length < 1600) { setStatus("Recording too short (<0.1s).", "error", "mic"); return; }
+    await sendTranscription(encodeWav16k(pcm16k, 16000), "mic-recording.wav");
+  }
+});
+
+loadHealth();
+</script>
+</body>
+</html>

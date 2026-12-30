@@ -1,0 +1,17 @@
+/target/
+/models/
+*.tzf
+*.tzf.gz
+*.onnx
+*.onnx.gz
+*.tpar
+*.tpar.gz
+*.bin
+*.bin.gz
+*.wav
+*.mp3
+*.ogg
+*.m4a
+.env
+.DS_Store
+Thumbs.db

@@ -1,0 +1,18 @@
+services:
+  khmer-tinyasr:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      KHMER_TINYASR_HOST: "0.0.0.0"
+      KHMER_TINYASR_PORT: "8000"
+      KHMER_TINYASR_THREADS: "4"
+      KHMER_TINYASR_CORS_ORIGIN: "*"
+      # Uncomment to enable Bearer / X-API-Key auth on /v1/*
+      # KHMER_TINYASR_API_KEY: "your-secret-key"
+    volumes:
+      - khmer_tinyasr_models:/models
+    restart: unless-stopped
+
+volumes:
+  khmer_tinyasr_models:

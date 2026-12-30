@@ -1,0 +1,16 @@
+Khmer TinyASR
+Copyright 2026 Khmer TinyASR Contributors
+
+This product includes and builds upon the following open-source projects:
+
+1. tinyasr (https://github.com/dkaraush/tinyasr)
+   Licensed under the Apache License, Version 2.0.
+   Model files (en-km.tzf.gz, tinylid.bin.gz, tinypar.tpar.gz) distributed via
+   TelegramMessenger/TinyASR on Hugging Face are licensed under Apache-2.0.
+
+2. YODAS v3 training corpus (https://huggingface.co/datasets/espnet/yodas3)
+   tinyasr models were trained primarily on YODAS v3 (ESPnet, CC BY 3.0).
+   See the upstream dataset card for per-source attribution.
+
+3. Silero VAD (https://github.com/snakers4/silero-vad)
+   Licensed under the MIT License.
