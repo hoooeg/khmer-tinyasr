@@ -133,6 +133,15 @@ See runnable scripts in `examples/openai-python/`, `examples/openai-node/`, `exa
 
 ---
 
+## CI & Automated Releases
+
+GitHub Actions handles testing, cross-platform builds, and container publishing automatically (no local Mac or Docker build needed):
+
+- **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Runs `cargo test --workspace`, release builds on **Ubuntu** & **Windows**, and a Docker build check on every push/PR to `main`.
+- **Releases ([`.github/workflows/release.yml`](.github/workflows/release.yml)):** Pushing a `v*` tag (e.g. `git tag -a v0.2.1 -m "v0.2.1" && git push origin v0.2.1`) builds standalone binaries for **Linux (`x86_64`)**, **Windows (`x86_64`)**, and **macOS (`arm64`)** with `SHA256SUMS.txt`, creates a GitHub Release, and publishes `ghcr.io/hoooeg/khmer-tinyasr`.
+
+---
+
 ## License & Attribution
 
 Licensed under the **Apache License, Version 2.0** (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
