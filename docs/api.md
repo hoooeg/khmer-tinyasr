@@ -46,14 +46,14 @@ Accepts either **`multipart/form-data`** (OpenAI Whisper-compatible) or **raw au
   ```srt
   1
   00:00:00,200 --> 00:00:04,120
-  វាមានផលប៉ះពាល់សង្គម និងនយោបាយជាច្រើន
+  សួស្តីអ្នកទាំងអស់គ្នា ស្វាគមន៍មកកាន់ការសាកល្បង
   ```
 - `response_format=vtt` returns `text/vtt; charset=utf-8`:
   ```vtt
   WEBVTT
 
   00:00:00.200 --> 00:00:04.120
-  វាមានផលប៉ះពាល់សង្គម និងនយោបាយជាច្រើន
+  សួស្តីអ្នកទាំងអស់គ្នា ស្វាគមន៍មកកាន់ការសាកល្បង
   ```
 
 ### `POST /v1/audio/detect-language`
