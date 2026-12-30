@@ -1,0 +1,39 @@
+{
+  "name": "khmer-tinyasr-wasm",
+  "version": "0.3.0-dev",
+  "description": "Offline zero-backend Khmer speech-to-text Web Component (<khmer-tinyasr>) and WebAssembly engine powered by tinyasr.wasm + en-km.tzf with IndexedDB caching",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "demo.html",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/wasm.test.mjs"
+  },
+  "keywords": [
+    "khmer",
+    "asr",
+    "wasm",
+    "webassembly",
+    "web-component",
+    "offline",
+    "speech-to-text",
+    "tinyasr",
+    "cambodia"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hoooeg/khmer-tinyasr.git",
+    "directory": "sdk/wasm"
+  }
+}

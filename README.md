@@ -135,6 +135,15 @@ res = asr.transcribe("khmer.wav", language="km")
 srt = asr.subtitles("khmer.wav", format="srt", language="km")
 ```
 
+### Offline Browser WebAssembly Component (`sdk/wasm`)
+
+Zero-backend `<khmer-tinyasr>` Web Component that runs `tinyasr.wasm` + `en-km.tzf` directly in the browser with IndexedDB caching (see [sdk/wasm/README.md](sdk/wasm/README.md)):
+
+```html
+<script type="module" src="./sdk/wasm/src/index.js"></script>
+<khmer-tinyasr lang="km" beam="1" theme="dark"></khmer-tinyasr>
+```
+
 ### Python & Node.js (OpenAI SDK Drop-In)
 
 See runnable scripts in `examples/telegram-bot/`, `examples/openai-python/`, `examples/openai-node/`, `examples/curl/`, and `examples/browser-realtime/`, plus the complete reference in [docs/api.md](docs/api.md).

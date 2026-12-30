@@ -50,6 +50,10 @@ jobs:
         working-directory: sdk/js
         run: npm test
 
+      - name: Run WASM component tests
+        working-directory: sdk/wasm
+        run: npm test
+
   sdk-python-test:
     name: Python SDK Unit Tests
     runs-on: ubuntu-latest
