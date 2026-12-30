@@ -305,8 +305,6 @@ class KhmerTinyASR:
             hw_list = [w.strip() for w in hotwords if w and w.strip()]
             if hw_list:
                 params["hotwords"] = json.dumps(hw_list, ensure_ascii=False)
-        if self.api_key:
-            params["api_key"] = self.api_key
 
         ws_url = f"{_to_ws_url(self.base_url)}/v1/realtime?{urllib.parse.urlencode(params)}"
         return RealtimeSession(ws_url, api_key=self.api_key, timeout=timeout)

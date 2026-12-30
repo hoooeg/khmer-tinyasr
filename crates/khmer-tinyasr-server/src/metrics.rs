@@ -30,7 +30,12 @@ impl ServerMetrics {
         self.error_requests.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn render_prometheus(&self, max_concurrent: usize, threads: usize) -> String {
+    pub fn render_prometheus(
+        &self,
+        max_concurrent: usize,
+        max_ws_sessions: usize,
+        threads: usize,
+    ) -> String {
         let transcribe = self.transcribe_requests.load(Ordering::Relaxed);
         let detect = self.detect_requests.load(Ordering::Relaxed);
         let errors = self.error_requests.load(Ordering::Relaxed);
@@ -68,6 +73,9 @@ impl ServerMetrics {
              # HELP khmer_tinyasr_max_concurrent Configured maximum concurrent inference jobs\n\
              # TYPE khmer_tinyasr_max_concurrent gauge\n\
              khmer_tinyasr_max_concurrent {max_concurrent}\n\
+             # HELP khmer_tinyasr_max_ws_sessions Configured maximum concurrent WebSocket sessions\n\
+             # TYPE khmer_tinyasr_max_ws_sessions gauge\n\
+             khmer_tinyasr_max_ws_sessions {max_ws_sessions}\n\
              # HELP khmer_tinyasr_threads Configured CPU threads per inference engine\n\
              # TYPE khmer_tinyasr_threads gauge\n\
              khmer_tinyasr_threads {threads}\n"

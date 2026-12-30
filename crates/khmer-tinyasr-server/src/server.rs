@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Query, Request, State};
@@ -34,7 +34,10 @@ pub struct AppState {
     pub api_key: Option<String>,
     pub max_upload_bytes: usize,
     pub max_concurrent: usize,
+    pub max_ws_sessions: usize,
+    pub ws_idle_timeout: Duration,
     pub semaphore: Arc<Semaphore>,
+    pub ws_semaphore: Arc<Semaphore>,
     pub metrics: Arc<ServerMetrics>,
 }
 
@@ -46,6 +49,8 @@ pub struct ServerConfig {
     pub cors_origin: String,
     pub max_upload_mb: usize,
     pub max_concurrent: usize,
+    pub max_ws_sessions: usize,
+    pub ws_idle_timeout_sec: u64,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -205,7 +210,7 @@ async fn require_api_key(
     }
 }
 
-fn api_error(status: StatusCode, code: &str, message: impl Into<String>) -> Response {
+pub(crate) fn api_error(status: StatusCode, code: &str, message: impl Into<String>) -> Response {
     let body = json!({
         "error": {
             "message": message.into(),
@@ -249,6 +254,8 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
         "auth_enabled": state.api_key.is_some(),
         "max_upload_mb": state.max_upload_bytes / (1024 * 1024),
         "max_concurrent": state.max_concurrent,
+        "max_ws_sessions": state.max_ws_sessions,
+        "ws_idle_timeout_sec": state.ws_idle_timeout.as_secs(),
         "active_jobs": state.metrics.active_jobs.load(Ordering::Relaxed).max(0),
         "queued_jobs": state.metrics.queued_jobs.load(Ordering::Relaxed).max(0),
         "active_ws_sessions": state.metrics.active_ws_sessions.load(Ordering::Relaxed).max(0)
@@ -256,9 +263,11 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
 }
 
 async fn prometheus_metrics(State(state): State<AppState>) -> impl IntoResponse {
-    let body = state
-        .metrics
-        .render_prometheus(state.max_concurrent, state.engine.threads());
+    let body = state.metrics.render_prometheus(
+        state.max_concurrent,
+        state.max_ws_sessions,
+        state.engine.threads(),
+    );
     (
         [(
             header::CONTENT_TYPE,
@@ -599,12 +608,17 @@ async fn detect_language(
 
 pub async fn run_server(engine: Arc<KhmerEngine>, cfg: ServerConfig) -> anyhow::Result<()> {
     let max_concurrent = cfg.max_concurrent.max(1);
+    let max_ws_sessions = cfg.max_ws_sessions.max(1);
+    let ws_idle_timeout = Duration::from_secs(cfg.ws_idle_timeout_sec.max(5));
     let state = AppState {
         engine,
         api_key: cfg.api_key.filter(|k| !k.trim().is_empty()),
         max_upload_bytes: cfg.max_upload_mb.max(1) * 1024 * 1024,
         max_concurrent,
+        max_ws_sessions,
+        ws_idle_timeout,
         semaphore: Arc::new(Semaphore::new(max_concurrent)),
+        ws_semaphore: Arc::new(Semaphore::new(max_ws_sessions)),
         metrics: Arc::new(ServerMetrics::default()),
     };
 
@@ -617,6 +631,8 @@ pub async fn run_server(engine: Arc<KhmerEngine>, cfg: ServerConfig) -> anyhow::
         ui = format!("http://{addr}/ui"),
         metrics = format!("http://{addr}/metrics"),
         max_concurrent,
+        max_ws_sessions,
+        ws_idle_timeout_sec = ws_idle_timeout.as_secs(),
         "Khmer TinyASR v{} listening",
         env!("CARGO_PKG_VERSION")
     );

@@ -139,7 +139,10 @@ class RealtimeSession:
         return out
 
     def recv_event(self) -> Optional[dict[str, Any]]:
-        """Read the next JSON server event, or None if the socket closed."""
+        """Read the next JSON server event, properly reassembling fragmented RFC 6455 frames."""
+        frag_opcode: Optional[int] = None
+        frag_buf = bytearray()
+
         while True:
             try:
                 b1, b2 = self._read_exact(2)
@@ -147,6 +150,7 @@ class RealtimeSession:
                 self._closed = True
                 return None
 
+            fin = bool(b1 & 0x80)
             opcode = b1 & 0x0F
             masked = bool(b2 & 0x80)
             length = b2 & 0x7F
@@ -159,21 +163,48 @@ class RealtimeSession:
             if mask_key:
                 payload = bytes(b ^ mask_key[i & 3] for i, b in enumerate(payload))
 
-            if opcode == 0x1:  # Text frame
-                ev = json.loads(payload.decode("utf-8"))
-                ev_type = ev.get("type")
-                if ev_type == "commit":
-                    self._committed_units.extend(Unit.from_dict(w) for w in ev.get("words", []))
-                elif ev_type == "replace":
-                    self._committed_units = [Unit.from_dict(w) for w in ev.get("words", [])]
-                return ev
+            # RFC 6455: control frames (0x8..0xA) may be interleaved between fragments
             if opcode == 0x8:  # Close frame
                 self._closed = True
                 return None
             if opcode == 0x9:  # Ping -> Pong
                 self._send_frame(0xA, payload)
                 continue
-            # Ignore Pong (0xA) and Binary frames from server
+            if opcode == 0xA:  # Pong
+                continue
+
+            if opcode == 0x1:  # Text frame (new message)
+                if fin:
+                    raw_text = payload
+                else:
+                    frag_opcode = 0x1
+                    frag_buf = bytearray(payload)
+                    continue
+            elif opcode == 0x0:  # Continuation frame
+                if frag_opcode == 0x1:
+                    frag_buf.extend(payload)
+                    if not fin:
+                        continue
+                    raw_text = bytes(frag_buf)
+                    frag_opcode = None
+                    frag_buf.clear()
+                else:
+                    if fin:
+                        frag_opcode = None
+                    continue
+            elif opcode == 0x2:  # Binary frame from server (ignored)
+                frag_opcode = None if fin else 0x2
+                continue
+            else:
+                continue
+
+            ev = json.loads(raw_text.decode("utf-8"))
+            ev_type = ev.get("type")
+            if ev_type == "commit":
+                self._committed_units.extend(Unit.from_dict(w) for w in ev.get("words", []))
+            elif ev_type == "replace":
+                self._committed_units = [Unit.from_dict(w) for w in ev.get("words", [])]
+            return ev
 
     def iter_events(self) -> Iterator[dict[str, Any]]:
         """Yield server events until `done` or connection close."""

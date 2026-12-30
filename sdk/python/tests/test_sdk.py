@@ -1,3 +1,4 @@
+import json
 import os
 import struct
 import unittest
@@ -5,6 +6,7 @@ import unittest
 from khmer_tinyasr import (
     KhmerTinyASR,
     KhmerTinyASRError,
+    RealtimeSession,
     Unit,
     compute_cer,
     format_units,
@@ -60,6 +62,61 @@ class TestKhmerTinyASRUnit(unittest.TestCase):
         with self.assertRaises(KhmerTinyASRError) as ctx:
             client.subtitles(b"1234", format="ass")
         self.assertEqual(ctx.exception.code, "invalid_format")
+
+    def test_realtime_reassembles_fragmented_ws_frames_with_interleaved_ping(self):
+        def make_server_frame(fin: bool, opcode: int, payload: bytes) -> bytes:
+            b1 = (0x80 if fin else 0x00) | opcode
+            n = len(payload)
+            if n < 126:
+                hdr = bytes([b1, n])
+            else:
+                hdr = bytes([b1, 126]) + struct.pack("!H", n)
+            return hdr + payload
+
+        payload = json.dumps(
+            {
+                "type": "commit",
+                "text": "សួស្តីអ្នកទាំងអស់គ្នា",
+                "words": [{"text": "សួស្តី", "start": 0.1, "end": 0.5, "join": False}],
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+
+        p1, p2, p3 = payload[:15], payload[15:40], payload[40:]
+        wire = (
+            make_server_frame(False, 0x1, p1)
+            + make_server_frame(True, 0x9, b"hb")  # Interleaved Ping frame mid-message
+            + make_server_frame(False, 0x0, p2)
+            + make_server_frame(True, 0x0, p3)
+        )
+
+        sent_frames: list[bytes] = []
+
+        class FakeSock:
+            def sendall(self, data: bytes) -> None:
+                sent_frames.append(data)
+
+            def recv(self, n: int) -> bytes:
+                return b""
+
+            def close(self) -> None:
+                pass
+
+        sess = object.__new__(RealtimeSession)
+        sess._sock = FakeSock()
+        sess._buf = bytearray(wire)
+        sess._closed = False
+        sess._committed_units = []
+        sess.ready_event = None
+
+        ev = sess.recv_event()
+        self.assertIsNotNone(ev)
+        self.assertEqual(ev["type"], "commit")
+        self.assertEqual(ev["text"], "សួស្តីអ្នកទាំងអស់គ្នា")
+        self.assertEqual(len(sess._committed_units), 1)
+        # Verify Pong (0x8A) was sent in reply to interleaved Ping
+        self.assertEqual(len(sent_frames), 1)
+        self.assertEqual(sent_frames[0][0], 0x8A)
 
 
 class TestKhmerTinyASRLive(unittest.TestCase):

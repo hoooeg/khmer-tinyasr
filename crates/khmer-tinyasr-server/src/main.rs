@@ -57,6 +57,14 @@ enum Command {
         #[arg(long, env = "KHMER_TINYASR_MAX_CONCURRENT", default_value_t = 4)]
         max_concurrent: usize,
 
+        /// Maximum concurrent real-time WebSocket sessions (excess rejected with 503)
+        #[arg(long, env = "KHMER_TINYASR_MAX_WS_SESSIONS", default_value_t = 16)]
+        max_ws_sessions: usize,
+
+        /// Idle timeout in seconds for inactive WebSocket sessions
+        #[arg(long, env = "KHMER_TINYASR_WS_IDLE_TIMEOUT_SEC", default_value_t = 60)]
+        ws_idle_timeout_sec: u64,
+
         /// Disable automatic Hugging Face download if models are missing (for air-gapped deployments)
         #[arg(long, env = "KHMER_TINYASR_NO_DOWNLOAD", default_value_t = false)]
         no_download: bool,
@@ -316,6 +324,14 @@ async fn main() -> anyhow::Result<()> {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(4),
+        max_ws_sessions: std::env::var("KHMER_TINYASR_MAX_WS_SESSIONS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(16),
+        ws_idle_timeout_sec: std::env::var("KHMER_TINYASR_WS_IDLE_TIMEOUT_SEC")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(60),
         no_download: std::env::var("KHMER_TINYASR_NO_DOWNLOAD")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false),
@@ -334,6 +350,8 @@ async fn main() -> anyhow::Result<()> {
             cors_origin,
             max_upload_mb,
             max_concurrent,
+            max_ws_sessions,
+            ws_idle_timeout_sec,
             no_download,
             paragraphs,
         } => {
@@ -352,6 +370,8 @@ async fn main() -> anyhow::Result<()> {
                     cors_origin,
                     max_upload_mb,
                     max_concurrent,
+                    max_ws_sessions,
+                    ws_idle_timeout_sec,
                 },
             )
             .await?;

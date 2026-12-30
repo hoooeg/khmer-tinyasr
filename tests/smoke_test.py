@@ -182,6 +182,7 @@ def run_suite(port: int, api_key: str | None = None):
         "--port", str(port),
         "--model-dir", MODEL_DIR,
         "--threads", "4",
+        "--max-ws-sessions", "1",
         "--no-download",
     ]
     if api_key:
@@ -251,6 +252,13 @@ def run_suite(port: int, api_key: str | None = None):
         try:
             ready = ws.recv_json()
             assert ready["type"] == "ready" and ready["language"] == "km", ready
+            # Verify --max-ws-sessions=1 rejects a 2nd concurrent WebSocket with 503
+            try:
+                MiniWsClient("127.0.0.1", port, "/v1/realtime?language=km")
+                raise AssertionError("Expected 503 ws_capacity_exceeded for 2nd concurrent WS")
+            except RuntimeError as e:
+                assert "503" in str(e), e
+            print(f"[port {port}] WS capacity cap OK (2nd session rejected with 503)")
             # Stream in 200ms chunks (6400 bytes = 3200 samples of PCM16)
             for off in range(0, len(pcm_raw), 6400):
                 ws.send_binary(pcm_raw[off : off + 6400])

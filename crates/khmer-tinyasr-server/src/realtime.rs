@@ -1,8 +1,9 @@
-use std::sync::mpsc as std_mpsc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Query, State};
+use axum::http::StatusCode;
 use axum::response::Response;
 use futures_util::{SinkExt, StreamExt};
 use khmer_tinyasr_core::{
@@ -10,11 +11,11 @@ use khmer_tinyasr_core::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use tokio::sync::mpsc as tokio_mpsc;
+use tokio::sync::{OwnedSemaphorePermit, mpsc as tokio_mpsc};
 use tracing::{debug, warn};
 
 use crate::metrics::{GaugeGuard, ServerMetrics};
-use crate::server::{AppState, parse_hotwords};
+use crate::server::{AppState, api_error, parse_hotwords};
 
 #[derive(Debug, Deserialize, Default)]
 pub struct RealtimeQuery {
@@ -50,16 +51,34 @@ pub async fn ws_realtime(
     State(state): State<AppState>,
     Query(query): Query<RealtimeQuery>,
 ) -> Response {
-    ws.on_upgrade(move |socket| handle_socket(socket, state.engine, state.metrics, query))
+    let permit = match state.ws_semaphore.clone().try_acquire_owned() {
+        Ok(p) => p,
+        Err(_) => {
+            state.metrics.record_error();
+            return api_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "ws_capacity_exceeded",
+                format!(
+                    "Maximum concurrent WebSocket sessions ({}) reached. Retry shortly.",
+                    state.max_ws_sessions
+                ),
+            );
+        }
+    };
+
+    let idle_timeout = state.ws_idle_timeout;
+    ws.on_upgrade(move |socket| {
+        handle_socket(socket, state.engine, state.metrics, permit, idle_timeout, query)
+    })
 }
 
 fn decode_pcm_chunk(bytes: &[u8], fmt: PcmFormat, input_sr: u32) -> Vec<f32> {
     let mono: Vec<f32> = match fmt {
-        Pcm16 => bytes
+        PcmFormat::Pcm16 => bytes
             .chunks_exact(2)
             .map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0)
             .collect(),
-        F32 => bytes
+        PcmFormat::F32 => bytes
             .chunks_exact(4)
             .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
             .collect(),
@@ -71,12 +90,12 @@ fn decode_pcm_chunk(bytes: &[u8], fmt: PcmFormat, input_sr: u32) -> Vec<f32> {
     }
 }
 
-use PcmFormat::*;
-
 async fn handle_socket(
     socket: WebSocket,
     engine: Arc<KhmerEngine>,
     metrics: Arc<ServerMetrics>,
+    _ws_permit: OwnedSemaphorePermit,
+    idle_timeout: Duration,
     query: RealtimeQuery,
 ) {
     let _ws_guard = GaugeGuard::enter(&metrics.active_ws_sessions);
@@ -112,7 +131,9 @@ async fn handle_socket(
 
     let (mut ws_tx, mut ws_rx) = socket.split();
 
-    let (cmd_tx, cmd_rx) = std_mpsc::sync_channel::<WorkerCmd>(64);
+    // Async bounded channel prevents blocking Tokio worker threads under backpressure;
+    // the dedicated inference OS thread consumes it via `blocking_recv()`.
+    let (cmd_tx, mut cmd_rx) = tokio_mpsc::channel::<WorkerCmd>(64);
     let (out_tx, mut out_rx) = tokio_mpsc::unbounded_channel::<WorkerOut>();
 
     let chunk_ms = engine.chunk_ms();
@@ -129,7 +150,7 @@ async fn handle_socket(
             }
         };
 
-        while let Ok(cmd) = cmd_rx.recv() {
+        while let Some(cmd) = cmd_rx.blocking_recv() {
             match cmd {
                 WorkerCmd::Audio(pcm) => {
                     for ev in session.push(&pcm) {
@@ -160,7 +181,8 @@ async fn handle_socket(
         "sample_rate": TARGET_SAMPLE_RATE,
         "input_sample_rate": input_sr,
         "format": if fmt == PcmFormat::F32 { "f32" } else { "pcm16" },
-        "chunk_ms": chunk_ms
+        "chunk_ms": chunk_ms,
+        "idle_timeout_sec": idle_timeout.as_secs()
     });
     if ws_tx
         .send(Message::Text(ready_msg.to_string().into()))
@@ -171,8 +193,10 @@ async fn handle_socket(
     }
 
     let mut finishing = false;
+    let mut last_activity = tokio::time::Instant::now();
 
     loop {
+        let idle_deadline = last_activity + idle_timeout;
         tokio::select! {
             maybe_out = out_rx.recv() => {
                 match maybe_out {
@@ -195,23 +219,32 @@ async fn handle_socket(
                     }
                 }
             }
+            _ = tokio::time::sleep_until(idle_deadline), if !finishing => {
+                warn!(idle_secs = idle_timeout.as_secs(), "websocket session timed out due to inactivity");
+                let err_msg = json!({ "type": "error", "message": "Idle timeout exceeded" });
+                let _ = ws_tx.send(Message::Text(err_msg.to_string().into())).await;
+                finishing = true;
+                let _ = cmd_tx.send(WorkerCmd::Finish).await;
+            }
             maybe_in = ws_rx.next(), if !finishing => {
                 match maybe_in {
                     Some(Ok(Message::Binary(bytes))) => {
+                        last_activity = tokio::time::Instant::now();
                         if !bytes.is_empty() {
                             let pcm = decode_pcm_chunk(&bytes, fmt, input_sr);
-                            if !pcm.is_empty() && cmd_tx.send(WorkerCmd::Audio(pcm)).is_err() {
+                            if !pcm.is_empty() && cmd_tx.send(WorkerCmd::Audio(pcm)).await.is_err() {
                                 break;
                             }
                         }
                     }
                     Some(Ok(Message::Text(txt))) => {
+                        last_activity = tokio::time::Instant::now();
                         let trimmed = txt.trim();
                         if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
                             match val.get("type").and_then(|v| v.as_str()) {
                                 Some("finish") => {
                                     finishing = true;
-                                    let _ = cmd_tx.send(WorkerCmd::Finish);
+                                    let _ = cmd_tx.send(WorkerCmd::Finish).await;
                                 }
                                 Some("ping") => {
                                     let _ = ws_tx.send(Message::Text(json!({ "type": "pong" }).to_string().into())).await;
@@ -222,15 +255,16 @@ async fn handle_socket(
                             }
                         } else if trimmed.eq_ignore_ascii_case("finish") {
                             finishing = true;
-                            let _ = cmd_tx.send(WorkerCmd::Finish);
+                            let _ = cmd_tx.send(WorkerCmd::Finish).await;
                         }
                     }
                     Some(Ok(Message::Ping(payload))) => {
+                        last_activity = tokio::time::Instant::now();
                         let _ = ws_tx.send(Message::Pong(payload)).await;
                     }
                     Some(Ok(Message::Close(_))) | None => {
                         finishing = true;
-                        let _ = cmd_tx.send(WorkerCmd::Finish);
+                        let _ = cmd_tx.send(WorkerCmd::Finish).await;
                     }
                     Some(Err(e)) => {
                         warn!(error = %e, "websocket receive error");
