@@ -272,6 +272,13 @@ def run_suite(port: int, api_key: str | None = None):
             print("   WS Transcript:", full_ws_text)
         finally:
             ws.close()
+
+        # 4) Prometheus /metrics endpoint
+        with OPENER.open(base + "/metrics", timeout=5) as r:
+            metrics_txt = r.read().decode("utf-8")
+        assert "khmer_tinyasr_transcribe_requests_total 3" in metrics_txt, metrics_txt
+        assert "khmer_tinyasr_max_concurrent 4" in metrics_txt, metrics_txt
+        print(f"[port {port}] GET /metrics OK (Prometheus counters verified)")
     finally:
         proc.terminate()
         try:
@@ -297,8 +304,24 @@ def run_eval_cli_test():
     )
 
 
+def run_batch_cli_test():
+    samples_dir = os.path.dirname(MANIFEST_PATH)
+    if not os.path.isdir(samples_dir):
+        print("Skipping batch CLI test (samples dir not found)")
+        return
+    proc = subprocess.run(
+        [BIN, "batch", samples_dir, "--model-dir", MODEL_DIR, "--lang", "km", "--format", "jsonl", "--no-download"],
+        capture_output=True, text=True, encoding="utf-8", timeout=120,
+    )
+    assert proc.returncode == 0, proc.stderr
+    lines = [json.loads(l) for l in proc.stdout.strip().splitlines() if l.strip()]
+    assert len(lines) == 3 and all(item["language"] == "km" and len(item["text"]) > 10 for item in lines)
+    print(f"[CLI batch] OK: processed {len(lines)} Khmer files to JSONL")
+
+
 if __name__ == "__main__":
     run_suite(port=18810, api_key=None)
     run_suite(port=18811, api_key="test-secret-v02")
     run_eval_cli_test()
-    print("\nALL KHMER-TINYASR V0.2 INTEGRATION TESTS PASSED!")
+    run_batch_cli_test()
+    print("\nALL KHMER-TINYASR INTEGRATION TESTS PASSED!")

@@ -1,7 +1,9 @@
+mod metrics;
 mod realtime;
 mod server;
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -50,6 +52,10 @@ enum Command {
 
         #[arg(long, env = "KHMER_TINYASR_MAX_UPLOAD_MB", default_value_t = 50)]
         max_upload_mb: usize,
+
+        /// Maximum concurrent inference jobs queued via Semaphore
+        #[arg(long, env = "KHMER_TINYASR_MAX_CONCURRENT", default_value_t = 4)]
+        max_concurrent: usize,
 
         /// Disable automatic Hugging Face download if models are missing (for air-gapped deployments)
         #[arg(long, env = "KHMER_TINYASR_NO_DOWNLOAD", default_value_t = false)]
@@ -133,6 +139,42 @@ enum Command {
         #[arg(long, default_value_t = false)]
         no_download: bool,
     },
+
+    /// Batch-transcribe a folder of Khmer audio files (outputs JSONL or per-file txt/srt/vtt)
+    Batch {
+        /// Directory containing audio files (.wav, .mp3, .ogg, .oga, .opus, .flac, .m4a)
+        input_dir: PathBuf,
+
+        #[arg(long, env = "KHMER_TINYASR_MODEL_DIR", default_value = "./models")]
+        model_dir: PathBuf,
+
+        #[arg(long, default_value = "km")]
+        lang: String,
+
+        #[arg(long, default_value_t = 4)]
+        beam: usize,
+
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+
+        #[arg(long, default_value_t = false)]
+        stream: bool,
+
+        /// Output format: jsonl, text, srt, or vtt
+        #[arg(long, default_value = "jsonl")]
+        format: String,
+
+        /// Optional output file (for jsonl) or output directory (for text/srt/vtt)
+        #[arg(long)]
+        out: Option<PathBuf>,
+
+        /// Recurse into subdirectories
+        #[arg(long, default_value_t = false)]
+        recursive: bool,
+
+        #[arg(long, default_value_t = false)]
+        no_download: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -178,6 +220,30 @@ struct EvalSummary {
     total_edits: usize,
     total_ref_chars: usize,
     items: Vec<EvalItemReport>,
+}
+
+fn collect_audio_files(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) -> anyhow::Result<()> {
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .collect();
+    entries.sort();
+
+    for path in entries {
+        if path.is_dir() {
+            if recursive {
+                collect_audio_files(&path, true, out)?;
+            }
+        } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+            let ext_l = ext.to_ascii_lowercase();
+            if matches!(
+                ext_l.as_str(),
+                "wav" | "mp3" | "ogg" | "oga" | "opus" | "flac" | "m4a"
+            ) {
+                out.push(path);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn load_eval_dataset(path: &Path) -> anyhow::Result<Vec<(PathBuf, String)>> {
@@ -246,6 +312,10 @@ async fn main() -> anyhow::Result<()> {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(50),
+        max_concurrent: std::env::var("KHMER_TINYASR_MAX_CONCURRENT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(4),
         no_download: std::env::var("KHMER_TINYASR_NO_DOWNLOAD")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
             .unwrap_or(false),
@@ -263,6 +333,7 @@ async fn main() -> anyhow::Result<()> {
             api_key,
             cors_origin,
             max_upload_mb,
+            max_concurrent,
             no_download,
             paragraphs,
         } => {
@@ -280,6 +351,7 @@ async fn main() -> anyhow::Result<()> {
                     api_key,
                     cors_origin,
                     max_upload_mb,
+                    max_concurrent,
                 },
             )
             .await?;
@@ -478,6 +550,142 @@ async fn main() -> anyhow::Result<()> {
                     summary.total_ref_chars
                 );
             }
+        }
+        Command::Batch {
+            input_dir,
+            model_dir,
+            lang,
+            beam,
+            threads,
+            stream,
+            format,
+            out,
+            recursive,
+            no_download,
+        } => {
+            let fmt = format.trim().to_ascii_lowercase();
+            if !matches!(fmt.as_str(), "jsonl" | "text" | "srt" | "vtt") {
+                anyhow::bail!("unsupported --format '{fmt}' (use jsonl, text, srt, vtt)");
+            }
+
+            let mut files = Vec::new();
+            collect_audio_files(&input_dir, recursive, &mut files)?;
+            if files.is_empty() {
+                anyhow::bail!("no supported audio files found in {}", input_dir.display());
+            }
+
+            let engine = KhmerEngine::load(&EngineConfig {
+                model_dir,
+                threads,
+                allow_download: !no_download,
+                enable_paragraphs: false,
+            })?;
+            let mode = if stream {
+                DecodeMode::Streaming
+            } else {
+                DecodeMode::File
+            };
+
+            let mut jsonl_writer: Option<fs::File> = if fmt == "jsonl" {
+                match out {
+                    Some(ref p) => {
+                        if let Some(parent) = p.parent() {
+                            if !parent.as_os_str().is_empty() {
+                                fs::create_dir_all(parent)?;
+                            }
+                        }
+                        Some(fs::File::create(p)?)
+                    }
+                    None => None,
+                }
+            } else {
+                if let Some(ref d) = out {
+                    fs::create_dir_all(d)?;
+                }
+                None
+            };
+
+            let mut ok_count = 0usize;
+            let mut err_count = 0usize;
+            let mut total_audio = 0.0f64;
+            let mut total_infer = 0.0f64;
+
+            for file in &files {
+                let opts = TranscribeOptions {
+                    language: lang.clone(),
+                    mode,
+                    beam,
+                    prompt: None,
+                    hotwords: Vec::new(),
+                    reference: None,
+                };
+                match engine.transcribe_file_path(file, &opts) {
+                    Ok(res) => {
+                        ok_count += 1;
+                        total_audio += res.duration;
+                        total_infer += res.metrics.inference_sec;
+
+                        match fmt.as_str() {
+                            "jsonl" => {
+                                let line = serde_json::json!({
+                                    "file": file.display().to_string(),
+                                    "language": res.language,
+                                    "duration": res.duration,
+                                    "inference_sec": res.metrics.inference_sec,
+                                    "speed_x_realtime": res.metrics.speed_x_realtime,
+                                    "text": res.text,
+                                    "units": res.units,
+                                })
+                                .to_string();
+                                if let Some(ref mut w) = jsonl_writer {
+                                    writeln!(w, "{line}")?;
+                                } else {
+                                    println!("{line}");
+                                }
+                            }
+                            other => {
+                                let ext = if other == "text" { "txt" } else { other };
+                                let content = match other {
+                                    "srt" => format_srt(&res.units, SubtitleConfig::default()),
+                                    "vtt" => format_vtt(&res.units, SubtitleConfig::default()),
+                                    _ => format!("{}\n", res.text),
+                                };
+                                let target = match out {
+                                    Some(ref dir) => {
+                                        let stem = file
+                                            .file_stem()
+                                            .and_then(|s| s.to_str())
+                                            .unwrap_or("output");
+                                        dir.join(format!("{stem}.{ext}"))
+                                    }
+                                    None => file.with_extension(ext),
+                                };
+                                fs::write(&target, content)?;
+                                eprintln!(
+                                    "[ok] {} -> {} ({:.2}s, {:.1}x RT)",
+                                    file.display(),
+                                    target.display(),
+                                    res.duration,
+                                    res.metrics.speed_x_realtime
+                                );
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        err_count += 1;
+                        eprintln!("[err] {}: {e}", file.display());
+                    }
+                }
+            }
+
+            let speed = if total_infer > 0.0 {
+                total_audio / total_infer
+            } else {
+                0.0
+            };
+            eprintln!(
+                "Batch done: ok={ok_count}, failed={err_count}, audio={total_audio:.2}s, infer={total_infer:.3}s ({speed:.1}x RT)"
+            );
         }
     }
 

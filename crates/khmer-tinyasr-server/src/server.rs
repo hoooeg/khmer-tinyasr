@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -12,6 +13,7 @@ use axum::Router;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use tracing::{error, info};
@@ -21,6 +23,7 @@ use khmer_tinyasr_core::{
     format_srt, format_vtt,
 };
 
+use crate::metrics::{GaugeGuard, ServerMetrics};
 use crate::realtime::ws_realtime;
 
 const STUDIO_HTML: &str = include_str!("../../../web/index.html");
@@ -30,6 +33,9 @@ pub struct AppState {
     pub engine: Arc<KhmerEngine>,
     pub api_key: Option<String>,
     pub max_upload_bytes: usize,
+    pub max_concurrent: usize,
+    pub semaphore: Arc<Semaphore>,
+    pub metrics: Arc<ServerMetrics>,
 }
 
 #[derive(Debug, Clone)]
@@ -39,6 +45,7 @@ pub struct ServerConfig {
     pub api_key: Option<String>,
     pub cors_origin: String,
     pub max_upload_mb: usize,
+    pub max_concurrent: usize,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -121,6 +128,7 @@ pub fn build_router(state: AppState, cors_origin: &str) -> Router {
         .route("/", get(serve_ui))
         .route("/ui", get(serve_ui))
         .route("/health", get(health))
+        .route("/metrics", get(prometheus_metrics))
         .merge(api_routes)
         .layer(DefaultBodyLimit::max(state.max_upload_bytes))
         .layer(cors)
@@ -239,8 +247,25 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
         "paragraphs": state.engine.paragraphs_enabled(),
         "load_ms": (state.engine.load_ms() * 10.0).round() / 10.0,
         "auth_enabled": state.api_key.is_some(),
-        "max_upload_mb": state.max_upload_bytes / (1024 * 1024)
+        "max_upload_mb": state.max_upload_bytes / (1024 * 1024),
+        "max_concurrent": state.max_concurrent,
+        "active_jobs": state.metrics.active_jobs.load(Ordering::Relaxed).max(0),
+        "queued_jobs": state.metrics.queued_jobs.load(Ordering::Relaxed).max(0),
+        "active_ws_sessions": state.metrics.active_ws_sessions.load(Ordering::Relaxed).max(0)
     }))
+}
+
+async fn prometheus_metrics(State(state): State<AppState>) -> impl IntoResponse {
+    let body = state
+        .metrics
+        .render_prometheus(state.max_concurrent, state.engine.threads());
+    (
+        [(
+            header::CONTENT_TYPE,
+            "text/plain; version=0.0.4; charset=utf-8",
+        )],
+        body,
+    )
 }
 
 async fn list_models() -> impl IntoResponse {
@@ -411,15 +436,42 @@ async fn transcribe_audio(
     };
 
     let engine = state.engine.clone();
-    let result = tokio::task::spawn_blocking(move || {
-        engine.transcribe_bytes(&bytes, filename_hint.as_deref(), &opts)
-    })
-    .await;
+    let result = {
+        let _queue_guard = GaugeGuard::enter(&state.metrics.queued_jobs);
+        let permit = match state.semaphore.acquire().await {
+            Ok(p) => p,
+            Err(_) => {
+                state.metrics.record_error();
+                return api_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "server_shutting_down",
+                    "Server concurrency limiter closed.",
+                );
+            }
+        };
+        drop(_queue_guard);
+        let _active_guard = GaugeGuard::enter(&state.metrics.active_jobs);
+        let out = tokio::task::spawn_blocking(move || {
+            engine.transcribe_bytes(&bytes, filename_hint.as_deref(), &opts)
+        })
+        .await;
+        drop(permit);
+        out
+    };
 
     let res = match result {
-        Ok(Ok(r)) => r,
-        Ok(Err(e)) => return map_core_error(e),
+        Ok(Ok(r)) => {
+            state
+                .metrics
+                .record_transcription(r.duration, r.metrics.inference_sec);
+            r
+        }
+        Ok(Err(e)) => {
+            state.metrics.record_error();
+            return map_core_error(e);
+        }
         Err(e) => {
+            state.metrics.record_error();
             error!(error = %e, "blocking inference task panicked");
             return api_error(StatusCode::INTERNAL_SERVER_ERROR, "worker_error", "Inference worker failed");
         }
@@ -499,21 +551,46 @@ async fn detect_language(
     };
 
     let engine = state.engine.clone();
-    let result = tokio::task::spawn_blocking(move || {
-        engine.detect_language_bytes(&bytes, filename_hint.as_deref())
-    })
-    .await;
+    let result = {
+        let _queue_guard = GaugeGuard::enter(&state.metrics.queued_jobs);
+        let permit = match state.semaphore.acquire().await {
+            Ok(p) => p,
+            Err(_) => {
+                state.metrics.record_error();
+                return api_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "server_shutting_down",
+                    "Server concurrency limiter closed.",
+                );
+            }
+        };
+        drop(_queue_guard);
+        let _active_guard = GaugeGuard::enter(&state.metrics.active_jobs);
+        let out = tokio::task::spawn_blocking(move || {
+            engine.detect_language_bytes(&bytes, filename_hint.as_deref())
+        })
+        .await;
+        drop(permit);
+        out
+    };
 
     match result {
-        Ok(Ok((lid, duration))) => Json(json!({
-            "detected": lid.as_ref().map(|l| l.detected.as_str()),
-            "probability": lid.as_ref().map(|l| l.probability),
-            "candidates": state.engine.languages(),
-            "duration": (duration * 1000.0).round() / 1000.0
-        }))
-        .into_response(),
-        Ok(Err(e)) => map_core_error(e),
+        Ok(Ok((lid, duration))) => {
+            state.metrics.record_detect();
+            Json(json!({
+                "detected": lid.as_ref().map(|l| l.detected.as_str()),
+                "probability": lid.as_ref().map(|l| l.probability),
+                "candidates": state.engine.languages(),
+                "duration": (duration * 1000.0).round() / 1000.0
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => {
+            state.metrics.record_error();
+            map_core_error(e)
+        }
         Err(e) => {
+            state.metrics.record_error();
             error!(error = %e, "language detection task panicked");
             api_error(StatusCode::INTERNAL_SERVER_ERROR, "worker_error", "Detection worker failed")
         }
@@ -521,10 +598,14 @@ async fn detect_language(
 }
 
 pub async fn run_server(engine: Arc<KhmerEngine>, cfg: ServerConfig) -> anyhow::Result<()> {
+    let max_concurrent = cfg.max_concurrent.max(1);
     let state = AppState {
         engine,
         api_key: cfg.api_key.filter(|k| !k.trim().is_empty()),
         max_upload_bytes: cfg.max_upload_mb.max(1) * 1024 * 1024,
+        max_concurrent,
+        semaphore: Arc::new(Semaphore::new(max_concurrent)),
+        metrics: Arc::new(ServerMetrics::default()),
     };
 
     let app = build_router(state, &cfg.cors_origin);
@@ -534,6 +615,8 @@ pub async fn run_server(engine: Arc<KhmerEngine>, cfg: ServerConfig) -> anyhow::
     info!(
         url = format!("http://{addr}"),
         ui = format!("http://{addr}/ui"),
+        metrics = format!("http://{addr}/metrics"),
+        max_concurrent,
         "Khmer TinyASR v{} listening",
         env!("CARGO_PKG_VERSION")
     );

@@ -13,6 +13,7 @@ use serde_json::json;
 use tokio::sync::mpsc as tokio_mpsc;
 use tracing::{debug, warn};
 
+use crate::metrics::{GaugeGuard, ServerMetrics};
 use crate::server::{AppState, parse_hotwords};
 
 #[derive(Debug, Deserialize, Default)]
@@ -49,7 +50,7 @@ pub async fn ws_realtime(
     State(state): State<AppState>,
     Query(query): Query<RealtimeQuery>,
 ) -> Response {
-    ws.on_upgrade(move |socket| handle_socket(socket, state.engine, query))
+    ws.on_upgrade(move |socket| handle_socket(socket, state.engine, state.metrics, query))
 }
 
 fn decode_pcm_chunk(bytes: &[u8], fmt: PcmFormat, input_sr: u32) -> Vec<f32> {
@@ -72,7 +73,13 @@ fn decode_pcm_chunk(bytes: &[u8], fmt: PcmFormat, input_sr: u32) -> Vec<f32> {
 
 use PcmFormat::*;
 
-async fn handle_socket(socket: WebSocket, engine: Arc<KhmerEngine>, query: RealtimeQuery) {
+async fn handle_socket(
+    socket: WebSocket,
+    engine: Arc<KhmerEngine>,
+    metrics: Arc<ServerMetrics>,
+    query: RealtimeQuery,
+) {
+    let _ws_guard = GaugeGuard::enter(&metrics.active_ws_sessions);
     let language = query
         .language
         .filter(|s| !s.trim().is_empty())

@@ -19,7 +19,7 @@ Drop-in compatible with OpenAI Whisper SDKs — zero GPU required, ~30 MiB model
 - **Khmer Evaluation CLI (`khmer-tinyasr eval`)** — benchmark normalized Khmer CER & realtime speed across JSON manifests or TSV datasets.
 - **Pure-Rust audio decoding** — accepts WAV, MP3, **OGG/Opus (Telegram voice notes)**, OGG/Vorbis, FLAC, and M4A/AAC directly without `ffmpeg`, auto-downmixing and resampling to 16 kHz mono.
 - **Caller-supplied context biasing** — pass `prompt` or `hotwords` per request (REST or WebSocket) to boost custom Khmer or English proper nouns.
-- **Production-ready controls** — optional Bearer / `X-API-Key` auth (`KHMER_TINYASR_API_KEY`, off by default), configurable CORS, upload size limits, and `/health` probe.
+- **Production-ready controls** — optional Bearer / `X-API-Key` auth (`KHMER_TINYASR_API_KEY`, off by default), configurable CORS, upload size limits, concurrency semaphore (`KHMER_TINYASR_MAX_CONCURRENT`), `/health` probe, and Prometheus `/metrics`.
 - **Built-in Web Studio (`/ui`)** — live WebSocket Khmer dictation, file uploads, click-to-seek Khmer syllable timestamps, 1-click `.srt`/`.vtt` download, and CER checker.
 
 ---
@@ -76,6 +76,10 @@ cargo build --release --bin khmer-tinyasr
 
 # Benchmark Khmer CER on a JSON manifest or TSV file
 ./target/release/khmer-tinyasr eval dataset.json --lang km
+
+# Batch-transcribe an entire folder of Khmer audio files (JSONL or per-file .srt/.vtt/.txt)
+./target/release/khmer-tinyasr batch ./recordings --lang km --format jsonl --out transcripts.jsonl
+./target/release/khmer-tinyasr batch ./recordings --lang km --format srt --out ./subtitles
 ```
 
 ---
@@ -161,6 +165,7 @@ See runnable scripts in `examples/http/` (zero-SDK JS `fetch`, Python, Go, PHP),
 | `KHMER_TINYASR_API_KEY` | `--api-key` | *(unset)* | Optional Bearer / `X-API-Key` (or `?api_key=` for WS) auth on `/v1/*` |
 | `KHMER_TINYASR_CORS_ORIGIN` | `--cors-origin` | `*` | Allowed CORS origins (`*` or comma-separated) |
 | `KHMER_TINYASR_MAX_UPLOAD_MB` | `--max-upload-mb` | `50` | Max audio payload size in MB |
+| `KHMER_TINYASR_MAX_CONCURRENT` | `--max-concurrent` | `4` | Max concurrent inference jobs (queued via Semaphore) |
 | `KHMER_TINYASR_NO_DOWNLOAD` | `--no-download` | `false` | Fail instead of downloading missing models |
 | `KHMER_TINYASR_PARAGRAPHS` | `--paragraphs` | `false` | Enable `tinypar` paragraph formatting (>300 chars) |
 

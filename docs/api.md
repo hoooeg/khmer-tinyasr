@@ -11,7 +11,7 @@ When set, all `/v1/*` routes require one of:
 - `X-API-Key: <your-key>`
 - Query parameter `?api_key=<your-key>` on `WS /v1/realtime` (for browser `WebSocket` clients that cannot set custom headers)
 
-`/health`, `/`, and `/ui` remain accessible without authentication.
+`/health`, `/metrics`, `/`, and `/ui` remain accessible without authentication.
 
 ---
 
@@ -19,7 +19,16 @@ When set, all `/v1/*` routes require one of:
 
 ### `GET /health`
 
-Returns engine readiness and runtime metadata.
+Returns engine readiness, concurrency settings (`max_concurrent`, `active_jobs`, `queued_jobs`, `active_ws_sessions`), and runtime metadata.
+
+### `GET /metrics`
+
+Exposes Prometheus exposition metrics (`text/plain; version=0.0.4`):
+- `khmer_tinyasr_transcribe_requests_total`
+- `khmer_tinyasr_detect_requests_total`
+- `khmer_tinyasr_errors_total`
+- `khmer_tinyasr_active_jobs` / `khmer_tinyasr_queued_jobs` / `khmer_tinyasr_active_ws_sessions`
+- `khmer_tinyasr_audio_seconds_total` / `khmer_tinyasr_inference_seconds_total`
 
 ### `GET /v1/models`
 
