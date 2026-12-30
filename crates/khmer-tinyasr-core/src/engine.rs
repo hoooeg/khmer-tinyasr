@@ -193,6 +193,54 @@ impl KhmerEngine {
         tinyasr::version()
     }
 
+    pub fn chunk_ms(&self) -> u32 {
+        self.models.chunk_ms()
+    }
+
+    /// Create a live streaming session backed by this engine's hot-in-RAM models.
+    pub fn start_live_session<'m>(&'m self, opts: &LiveSessionOptions) -> Result<LiveSession<'m>> {
+        let requested = opts.language.trim().to_ascii_lowercase();
+        let active_lang = if requested.is_empty() || requested == "km" || requested == "khmer" {
+            "km"
+        } else if requested == "en" || requested == "english" {
+            "en"
+        } else {
+            return Err(CoreError::InvalidRequest(format!(
+                "unsupported streaming language '{requested}'; use 'km' or 'en'"
+            )));
+        };
+
+        let mut session_opts = Options::default();
+        session_opts.beam = opts.beam.clamp(1, 8);
+        session_opts.low_cpu = opts.low_cpu;
+
+        let mut session = Session::new(&self.models, active_lang, session_opts)
+            .map_err(CoreError::InvalidRequest)?;
+
+        let hotword_refs: Vec<&str> = opts
+            .hotwords
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let prompt_clean = opts
+            .prompt
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+
+        if !hotword_refs.is_empty() {
+            session.set_context_phrases(&hotword_refs, DEFAULT_CONTEXT_SCORE);
+        } else if let Some(prompt) = prompt_clean {
+            session.set_context(&[(prompt, 2.0)], DEFAULT_CONTEXT_SCORE);
+        }
+
+        Ok(LiveSession {
+            session,
+            language: active_lang.to_string(),
+        })
+    }
+
     pub fn detect_language_pcm(&self, pcm16k: &[f32]) -> Option<LidResult> {
         let candidates = self.models.langs();
         self.lid
@@ -354,6 +402,102 @@ impl KhmerEngine {
     }
 }
 
+/// Options for a live streaming WebSocket session.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveSessionOptions {
+    pub language: String,
+    pub beam: usize,
+    pub low_cpu: bool,
+    pub prompt: Option<String>,
+    pub hotwords: Vec<String>,
+}
+
+impl Default for LiveSessionOptions {
+    fn default() -> Self {
+        Self {
+            language: "km".to_string(),
+            beam: DEFAULT_BEAM,
+            low_cpu: false,
+            prompt: None,
+            hotwords: Vec::new(),
+        }
+    }
+}
+
+/// JSON-serializable streaming event emitted by [`LiveSession`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum LiveEvent {
+    Commit {
+        words: Vec<Unit>,
+        text: String,
+    },
+    Replace {
+        words: Vec<Unit>,
+        text: String,
+    },
+    Partial {
+        open: Vec<Unit>,
+        tail: Vec<Unit>,
+        open_text: String,
+        tail_text: String,
+    },
+    Eou {
+        at: f32,
+        p: f32,
+    },
+}
+
+fn map_event(ev: Event) -> LiveEvent {
+    match ev {
+        Event::Commit(ws) => {
+            let text = format_words(&ws);
+            let words = ws.into_iter().map(Unit::from).collect();
+            LiveEvent::Commit { words, text }
+        }
+        Event::Replace(ws) => {
+            let text = format_words(&ws);
+            let words = ws.into_iter().map(Unit::from).collect();
+            LiveEvent::Replace { words, text }
+        }
+        Event::Partial { open, tail } => {
+            let open_text = format_words(&open);
+            let tail_text = format_words(&tail);
+            LiveEvent::Partial {
+                open: open.into_iter().map(Unit::from).collect(),
+                tail: tail.into_iter().map(Unit::from).collect(),
+                open_text,
+                tail_text,
+            }
+        }
+        Event::Eou { at, p } => LiveEvent::Eou { at, p },
+    }
+}
+
+/// Wraps a live `tinyasr::Session` for streaming 16 kHz mono f32 PCM chunks.
+pub struct LiveSession<'m> {
+    session: Session<'m>,
+    language: String,
+}
+
+impl<'m> LiveSession<'m> {
+    pub fn language(&self) -> &str {
+        &self.language
+    }
+
+    pub fn push(&mut self, pcm16k: &[f32]) -> Vec<LiveEvent> {
+        self.session
+            .push(pcm16k)
+            .into_iter()
+            .map(map_event)
+            .collect()
+    }
+
+    pub fn finish(&mut self) -> Vec<LiveEvent> {
+        self.session.finish().into_iter().map(map_event).collect()
+    }
+}
+
 /// Reconstruct display text from `tinyasr` words/syllables respecting the `join` flag.
 pub fn format_words(words: &[Word]) -> String {
     let mut out = String::new();
@@ -362,6 +506,18 @@ pub fn format_words(words: &[Word]) -> String {
             out.push(' ');
         }
         out.push_str(&w.text);
+    }
+    out
+}
+
+/// Reconstruct display text from [`Unit`] slices respecting the `join` flag.
+pub fn format_units(units: &[Unit]) -> String {
+    let mut out = String::new();
+    for (i, u) in units.iter().enumerate() {
+        if i > 0 && !u.join && !out.ends_with('\n') && !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(&u.text);
     }
     out
 }

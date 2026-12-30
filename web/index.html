@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Khmer TinyASR · Studio</title>
+<title>Khmer TinyASR · Studio v0.2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Kantumruy+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -82,6 +82,16 @@
   .mic-box { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 0 4px; }
   .mic-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
 
+  .pill-toggle {
+    display: inline-flex; background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px; gap: 3px;
+  }
+  .pill-toggle button {
+    border: none; background: transparent; color: var(--text-muted); font: 600 12px var(--font-ui);
+    padding: 6px 12px; border-radius: 999px; cursor: pointer; transition: all 0.15s;
+  }
+  .pill-toggle button.active { background: var(--accent); color: #fff; }
+
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     padding: 10px 18px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
@@ -149,6 +159,8 @@
   .w { cursor: pointer; border-radius: 4px; padding: 1px 0; transition: background 0.1s; }
   .w:hover { background: rgba(79, 140, 255, 0.22); }
   .w.active { background: var(--hl); color: #fff; box-shadow: 0 0 0 2px var(--hl); }
+  .live-open { color: #9ec0ff; }
+  .live-tail { color: var(--text-faint); }
 
   .units-panel { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; display: none; }
   .units-panel.open { display: block; }
@@ -165,7 +177,6 @@
     background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius-sm);
     padding: 12px 14px; overflow-x: auto; font: 12.5px/1.55 var(--font-mono); color: #cfd8e8; margin: 10px 0 0;
   }
-  details summary { cursor: pointer; font-size: 13px; color: var(--text-muted); user-select: none; }
 </style>
 </head>
 <body>
@@ -175,7 +186,7 @@
       <div class="logo">ខ្មែរ</div>
       <div>
         <h1>Khmer TinyASR</h1>
-        <p class="subtitle">Open-source Khmer speech-to-text · Hot INT4 Zipformer (`en-km.tzf`) · OpenAI-compatible API</p>
+        <p class="subtitle">Open-source Khmer ASR · Live WebSocket Streaming · SRT/VTT Subtitles · OpenAI-compatible API</p>
       </div>
     </div>
     <div class="badge" id="engineBadge"><span class="dot"></span> Connecting…</div>
@@ -188,14 +199,14 @@
         <select id="langSelect">
           <option value="km" selected>km — Khmer (ខ្មែរ)</option>
           <option value="en">en — English</option>
-          <option value="auto">auto — Detect via tinylid</option>
+          <option value="auto">auto — Detect via tinylid (REST)</option>
         </select>
       </div>
       <div class="field">
-        <label for="modeSelect">Decoding Mode</label>
+        <label for="modeSelect">Upload Decode Mode</label>
         <select id="modeSelect">
           <option value="file" selected>File (Full-context · Fastest)</option>
-          <option value="streaming">Streaming (Live Session)</option>
+          <option value="streaming">Streaming (Simulated Session)</option>
         </select>
       </div>
       <div class="field">
@@ -214,7 +225,7 @@
     <div class="extra-row">
       <div class="field">
         <label for="hotwordsInput">Optional Hotwords / Context Prompt (comma-separated)</label>
-        <input type="text" id="hotwordsInput" placeholder="e.g. ABA PayWay, ភ្នំពេញ, Sentinel Range">
+        <input type="text" id="hotwordsInput" placeholder="e.g. Sentinel Range, Vinson Massif, ភ្នំពេញ">
       </div>
       <div class="field">
         <label for="refInput">Optional Expected Khmer Reference (for CER check)</label>
@@ -232,13 +243,17 @@
 
     <div class="pane active" id="pane-mic">
       <div class="mic-box">
+        <div class="pill-toggle" id="micModeToggle">
+          <button class="active" data-micmode="live">Live Streaming (WebSocket)</button>
+          <button data-micmode="batch">Record &amp; Transcribe (REST)</button>
+        </div>
         <canvas id="wave" width="680" height="72"></canvas>
         <div class="mic-controls">
-          <button class="btn btn-record" id="recBtn">● Start Recording</button>
+          <button class="btn btn-record" id="recBtn">● Start Live Dictation</button>
           <span class="rec-timer" id="recTimer">00:00.0</span>
         </div>
-        <div style="font-size: 12px; color: var(--text-muted);">
-          Audio is encoded to 16 kHz mono WAV in-browser and sent to <code>POST /v1/audio/transcriptions</code>.
+        <div id="micHint" style="font-size: 12px; color: var(--text-muted);">
+          Streams 16 kHz PCM16 over <code>WS /v1/realtime</code> with live partial updates and end-of-turn detection.
         </div>
       </div>
     </div>
@@ -252,14 +267,14 @@
     </div>
 
     <div class="pane" id="pane-api">
-      <div style="font-size: 13px; color: var(--text-muted);">Drop-in compatible with OpenAI Whisper SDKs — point <code>base_url</code> to this server:</div>
+      <div style="font-size: 13px; color: var(--text-muted);">REST (OpenAI Whisper-compatible + SRT/VTT) and Real-Time WebSocket:</div>
       <pre class="code-box" id="apiSnippet"></pre>
     </div>
   </section>
 
   <section class="card">
     <div class="status-bar" id="statusBar">
-      <span id="statusText">Record from your microphone or upload a Khmer audio file to test.</span>
+      <span id="statusText">Start live Khmer dictation or upload an audio file to test.</span>
       <span id="sourceLabel" style="font-family: var(--font-mono); font-size: 12px;"></span>
     </div>
 
@@ -269,13 +284,15 @@
       <div class="metric"><div class="metric-label">Audio Duration</div><div class="metric-value" id="mDur">—</div></div>
       <div class="metric"><div class="metric-label">Inference Time</div><div class="metric-value" id="mTime">—</div></div>
       <div class="metric"><div class="metric-label">Speed</div><div class="metric-value good" id="mSpeed">—</div></div>
-      <div class="metric"><div class="metric-label">tinylid Detect</div><div class="metric-value" id="mLid">—</div></div>
+      <div class="metric"><div class="metric-label">tinylid / EOU</div><div class="metric-value" id="mLid">—</div></div>
       <div class="metric" id="mCerWrap" style="display: none;"><div class="metric-label">Norm. CER</div><div class="metric-value" id="mCer">—</div></div>
     </div>
 
     <div class="transcript-head">
       <h2>Transcript <span style="font-weight: 400; text-transform: none; color: var(--text-faint); font-size: 12px;">(click any Khmer syllable to seek)</span></h2>
       <div class="transcript-actions">
+        <button class="btn btn-sm" id="srtBtn" disabled>Download .srt</button>
+        <button class="btn btn-sm" id="vttBtn" disabled>Download .vtt</button>
         <button class="btn btn-sm" id="toggleUnitsBtn" disabled>Timestamps (0)</button>
         <button class="btn btn-sm" id="toggleJsonBtn" disabled>Raw JSON</button>
         <button class="btn btn-sm" id="copyBtn" disabled>Copy Text</button>
@@ -301,6 +318,7 @@ const $ = id => document.getElementById(id);
 let currentUnits = [];
 let currentTranscript = "";
 let currentAudioUrl = null;
+let micMode = "live";
 
 document.querySelectorAll(".tab").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -308,6 +326,19 @@ document.querySelectorAll(".tab").forEach(btn => {
     document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
     btn.classList.add("active");
     $("pane-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+document.querySelectorAll("#micModeToggle button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    if (isRecording) return;
+    document.querySelectorAll("#micModeToggle button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    micMode = btn.dataset.micmode;
+    $("recBtn").textContent = micMode === "live" ? "● Start Live Dictation" : "● Start Recording";
+    $("micHint").innerHTML = micMode === "live"
+      ? `Streams 16 kHz PCM16 over <code>WS /v1/realtime</code> with live partial updates and end-of-turn detection.`
+      : `Records audio to 16 kHz WAV in-browser and sends to <code>POST /v1/audio/transcriptions</code>.`;
   });
 });
 
@@ -324,30 +355,32 @@ function setStatus(text, kind = "idle", source = "") {
 
 async function loadHealth() {
   const origin = window.location.origin;
+  const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const wsOrigin = wsProto + "//" + window.location.host;
+
   $("apiSnippet").textContent =
-`# cURL
+`# 1. REST Transcription (JSON or SRT/VTT Subtitles)
 curl -X POST ${origin}/v1/audio/transcriptions \\
   -F "file=@khmer.wav" \\
   -F "language=km" \\
-  -F "response_format=verbose_json"
+  -F "response_format=srt" > khmer.srt
 
-# Python (OpenAI SDK)
+# 2. Live WebSocket Streaming (16 kHz PCM16 binary frames)
+const ws = new WebSocket("${wsOrigin}/v1/realtime?language=km&beam=4");
+ws.onmessage = e => console.log(JSON.parse(e.data));
+// Send binary Int16Array chunks, then ws.send(JSON.stringify({ type: "finish" }));
+
+# 3. Python (OpenAI SDK drop-in)
 from openai import OpenAI
 client = OpenAI(base_url="${origin}/v1", api_key="local")
-res = client.audio.transcriptions.create(
-    model="khmer-tinyasr-v1",
-    file=open("khmer.wav", "rb"),
-    language="km",
-)
+res = client.audio.transcriptions.create(model="khmer-tinyasr-v1", file=open("khmer.wav", "rb"), language="km")
 print(res.text)`;
 
   try {
     const res = await fetch("/health");
     const h = await res.json();
     $("engineBadge").innerHTML = `<span class="dot"></span> v${h.version} · en-km.tzf Hot (${h.threads} threads)`;
-    if (h.auth_enabled) {
-      $("apiKeyField").style.display = "block";
-    }
+    if (h.auth_enabled) $("apiKeyField").style.display = "block";
   } catch (err) {
     $("engineBadge").textContent = "Server offline";
     setStatus("Could not reach /health: " + err.message, "error");
@@ -362,6 +395,90 @@ function setPlayerSource(url) {
   p.style.display = "block";
 }
 
+function formatUnitsText(units) {
+  let out = "";
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (i > 0 && !u.join && !out.endsWith("\n") && out.length > 0) out += " ";
+    out += u.text;
+  }
+  return out;
+}
+
+// --- Client-side SRT/VTT builder (mirrors Rust core so live mic & REST both export instantly) ---
+function buildCues(units) {
+  const cues = [];
+  let buf = [], chars = 0;
+  const flush = () => {
+    if (!buf.length) return;
+    const text = formatUnitsText(buf).trim();
+    if (text) {
+      const start = Math.max(0, buf[0].start);
+      let end = Math.max(start, buf[buf.length - 1].end);
+      if (end <= start) end = start + 0.25;
+      cues.push({ index: cues.length + 1, start, end, text });
+    }
+    buf = []; chars = 0;
+  };
+  for (const u of units) {
+    if (!u.text.trim()) { if (u.text.includes("\n")) flush(); continue; }
+    if (buf.length) {
+      const prev = buf[buf.length - 1];
+      const gap = u.start - prev.end, span = u.end - buf[0].start;
+      const nextChars = chars + u.text.length + (u.join ? 0 : 1);
+      if (gap >= 0.75 || (!u.join && (nextChars > 46 || span > 4.5))) {
+        flush();
+      } else if (nextChars > 62 || span > 6.0) {
+        const minIdx = Math.max(1, Math.floor(buf.length / 4));
+        let splitAt = -1;
+        for (let i = buf.length - 1; i >= minIdx; i--) { if (!buf[i].join) { splitAt = i; break; } }
+        if (splitAt > 0) {
+          const rest = buf.slice(splitAt);
+          buf = buf.slice(0, splitAt);
+          flush();
+          buf = rest;
+          chars = buf.reduce((acc, x, i) => acc + x.text.length + (i > 0 && !x.join ? 1 : 0), 0);
+        } else {
+          flush();
+        }
+      }
+    }
+    chars += u.text.length + (buf.length && !u.join ? 1 : 0);
+    buf.push(u);
+    if (/[។៕.?!]$/.test(u.text.trim()) && chars >= 12) flush();
+  }
+  flush();
+  return cues;
+}
+
+function fmtTs(sec, comma) {
+  const totalMs = Math.round(Math.max(0, sec) * 1000);
+  const ms = String(totalMs % 1000).padStart(3, "0");
+  const totalS = Math.floor(totalMs / 1000);
+  const s = String(totalS % 60).padStart(2, "0");
+  const m = String(Math.floor(totalS / 60) % 60).padStart(2, "0");
+  const h = String(Math.floor(totalS / 3600)).padStart(2, "0");
+  return `${h}:${m}:${s}${comma ? "," : "."}${ms}`;
+}
+
+function downloadSubtitle(kind) {
+  if (!currentUnits.length) return;
+  const cues = buildCues(currentUnits);
+  const content = kind === "srt"
+    ? cues.map(c => `${c.index}\n${fmtTs(c.start, true)} --> ${fmtTs(c.end, true)}\n${c.text}\n`).join("\n")
+    : "WEBVTT\n\n" + cues.map(c => `${fmtTs(c.start, false)} --> ${fmtTs(c.end, false)}\n${c.text}\n`).join("\n");
+  const blob = new Blob([content], { type: kind === "srt" ? "application/x-subrip;charset=utf-8" : "text/vtt;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `khmer-tinyasr.${kind}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$("srtBtn").addEventListener("click", () => downloadSubtitle("srt"));
+$("vttBtn").addEventListener("click", () => downloadSubtitle("vtt"));
+
+// --- REST upload transcription ---
 async function sendTranscription(fileBlob, filename) {
   setPlayerSource(URL.createObjectURL(fileBlob));
   setStatus(`Transcribing ${filename} (${$("langSelect").value}, ${$("modeSelect").value})…`, "busy", filename);
@@ -393,34 +510,13 @@ async function sendTranscription(fileBlob, filename) {
   }
 }
 
-function renderResult(data, label) {
-  currentUnits = data.units || [];
-  currentTranscript = data.text || "";
+function renderUnitsInteractive(units) {
+  currentUnits = units || [];
+  currentTranscript = formatUnitsText(currentUnits);
+  const box = $("transcriptBox"), grid = $("unitsGrid");
+  box.innerHTML = ""; grid.innerHTML = "";
 
-  $("metricsRow").style.display = "grid";
-  $("mDur").textContent = `${data.duration.toFixed(2)}s`;
-  $("mTime").textContent = `${(data.metrics.inference_sec * 1000).toFixed(0)} ms`;
-  $("mSpeed").textContent = `${data.metrics.speed_x_realtime.toFixed(1)}× RT`;
-  if (data.language_detection) {
-    $("mLid").textContent = `${data.language_detection.detected} (${(data.language_detection.probability * 100).toFixed(1)}%)`;
-  } else {
-    $("mLid").textContent = "—";
-  }
-
-  if (data.cer) {
-    $("mCerWrap").style.display = "block";
-    $("mCer").textContent = `${data.cer.cer_pct.toFixed(2)}%`;
-    $("mCer").className = "metric-value " + (data.cer.cer_pct <= 10 ? "good" : data.cer.cer_pct <= 25 ? "warn" : "");
-  } else {
-    $("mCerWrap").style.display = "none";
-  }
-
-  const box = $("transcriptBox");
-  box.innerHTML = "";
-  const grid = $("unitsGrid");
-  grid.innerHTML = "";
-
-  if (currentUnits.length === 0) {
+  if (!currentUnits.length) {
     box.innerHTML = `<span class="transcript-empty">(No speech detected)</span>`;
   } else {
     currentUnits.forEach((u, idx) => {
@@ -440,12 +536,33 @@ function renderResult(data, label) {
     });
   }
 
-  $("jsonBox").textContent = JSON.stringify(data, null, 2);
-  $("toggleUnitsBtn").disabled = currentUnits.length === 0;
+  $("srtBtn").disabled = !currentUnits.length;
+  $("vttBtn").disabled = !currentUnits.length;
+  $("toggleUnitsBtn").disabled = !currentUnits.length;
   $("toggleUnitsBtn").textContent = `Timestamps (${currentUnits.length})`;
-  $("toggleJsonBtn").disabled = false;
   $("copyBtn").disabled = !currentTranscript;
+}
 
+function renderResult(data, label) {
+  $("metricsRow").style.display = "grid";
+  $("mDur").textContent = `${data.duration.toFixed(2)}s`;
+  $("mTime").textContent = `${(data.metrics.inference_sec * 1000).toFixed(0)} ms`;
+  $("mSpeed").textContent = `${data.metrics.speed_x_realtime.toFixed(1)}× RT`;
+  $("mLid").textContent = data.language_detection
+    ? `${data.language_detection.detected} (${(data.language_detection.probability * 100).toFixed(1)}%)`
+    : "—";
+
+  if (data.cer) {
+    $("mCerWrap").style.display = "block";
+    $("mCer").textContent = `${data.cer.cer_pct.toFixed(2)}%`;
+    $("mCer").className = "metric-value " + (data.cer.cer_pct <= 10 ? "good" : data.cer.cer_pct <= 25 ? "warn" : "");
+  } else {
+    $("mCerWrap").style.display = "none";
+  }
+
+  renderUnitsInteractive(data.units || []);
+  $("jsonBox").textContent = JSON.stringify(data, null, 2);
+  $("toggleJsonBtn").disabled = false;
   setStatus(`Done · lang=${data.language} · mode=${data.mode} · beam=${data.beam}`, "idle", label);
 }
 
@@ -497,6 +614,27 @@ function encodeWav16k(samples, sampleRate = 16000) {
   return new Blob([buf], { type: "audio/wav" });
 }
 
+function floatToPcm16(f32) {
+  const out = new Int16Array(f32.length);
+  for (let i = 0; i < f32.length; i++) {
+    const s = Math.max(-1, Math.min(1, f32[i]));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return out;
+}
+
+function resampleBlock(input, srcRate) {
+  if (srcRate === 16000) return input;
+  const ratio = srcRate / 16000, outLen = Math.round(input.length / ratio);
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio, idx = Math.floor(pos), frac = pos - idx;
+    const a = input[idx] || 0, b = input[idx + 1] ?? a;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+
 async function decodeTo16kWavBrowser(file) {
   const arr = await file.arrayBuffer();
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -532,8 +670,10 @@ dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dra
 dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
 dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("dragover"); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
 
+// --- Microphone (Live WebSocket OR Batch REST) ---
 let isRecording = false, audioCtx = null, recStream = null, recNode = null, recSource = null, analyser = null;
-let recChunks = [], recSampleRate = 48000, recStartTs = 0, recTimerId = null, waveRaf = null;
+let recChunks16k = [], recStartTs = 0, recTimerId = null, waveRaf = null;
+let liveWs = null, liveCommitted = [], liveOpen = [], liveTail = [], liveEventsLog = [];
 
 function drawIdleWave() {
   const c = $("wave"), g = c.getContext("2d");
@@ -549,7 +689,8 @@ function drawWave() {
   const data = new Uint8Array(analyser.fftSize);
   analyser.getByteTimeDomainData(data);
   g.clearRect(0, 0, c.width, c.height);
-  g.strokeStyle = "#4f8cff"; g.lineWidth = 2.2; g.beginPath();
+  g.strokeStyle = micMode === "live" ? "#2dd4a4" : "#4f8cff";
+  g.lineWidth = 2.2; g.beginPath();
   const slice = c.width / data.length;
   for (let i = 0; i < data.length; i++) {
     const y = (data[i] / 128.0) * (c.height / 2);
@@ -559,21 +700,87 @@ function drawWave() {
   waveRaf = requestAnimationFrame(drawWave);
 }
 
-function downsampleTo16k(chunks, srcRate) {
+function renderLiveTranscript() {
+  const box = $("transcriptBox");
+  const cText = formatUnitsText(liveCommitted);
+  const oText = formatUnitsText(liveOpen);
+  const tText = formatUnitsText(liveTail);
+  if (!cText && !oText && !tText) {
+    box.innerHTML = `<span class="transcript-empty">Listening… speak Khmer now.</span>`;
+    return;
+  }
+  let html = "";
+  if (cText) html += `<span>${escapeHtml(cText)}</span>`;
+  if (oText) html += `${cText ? " " : ""}<span class="live-open">${escapeHtml(oText)}</span>`;
+  if (tText) html += `${(cText || oText) ? " " : ""}<span class="live-tail">${escapeHtml(tText)}</span>`;
+  box.innerHTML = html;
+}
+
+function mergeChunks16k(chunks) {
   let total = 0;
   for (const c of chunks) total += c.length;
   const merged = new Float32Array(total);
   let off = 0;
   for (const c of chunks) { merged.set(c, off); off += c.length; }
-  if (srcRate === 16000) return merged;
-  const ratio = srcRate / 16000, outLen = Math.round(merged.length / ratio);
-  const out = new Float32Array(outLen);
-  for (let i = 0; i < outLen; i++) {
-    const pos = i * ratio, idx = Math.floor(pos), frac = pos - idx;
-    const a = merged[idx] || 0, b = merged[idx + 1] ?? a;
-    out[i] = a + (b - a) * frac;
-  }
-  return out;
+  return merged;
+}
+
+function openLiveSocket() {
+  const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  let lang = $("langSelect").value;
+  if (lang === "auto") lang = "km";
+  const params = new URLSearchParams({
+    language: lang,
+    beam: $("beamSelect").value,
+    sample_rate: "16000",
+    format: "pcm16",
+  });
+  const hw = $("hotwordsInput").value.trim();
+  if (hw) params.set("hotwords", hw);
+  const key = $("apiKeyInput").value.trim();
+  if (key) params.set("api_key", key);
+
+  const ws = new WebSocket(`${wsProto}//${window.location.host}/v1/realtime?${params.toString()}`);
+  liveCommitted = []; liveOpen = []; liveTail = []; liveEventsLog = [];
+  $("metricsRow").style.display = "grid";
+  $("mDur").textContent = "live"; $("mTime").textContent = "streaming"; $("mSpeed").textContent = "realtime"; $("mLid").textContent = "—";
+  $("mCerWrap").style.display = "none";
+
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    liveEventsLog.push(msg);
+    if (msg.type === "ready") {
+      setStatus(`Live WebSocket connected (lang=${msg.language}, beam=${msg.beam}) — speak Khmer…`, "busy", "ws /v1/realtime");
+    } else if (msg.type === "partial") {
+      liveOpen = msg.open || [];
+      liveTail = msg.tail || [];
+      renderLiveTranscript();
+    } else if (msg.type === "commit") {
+      liveCommitted.push(...(msg.words || []));
+      liveOpen = []; liveTail = [];
+      renderLiveTranscript();
+    } else if (msg.type === "replace") {
+      liveCommitted = msg.words || [];
+      liveOpen = []; liveTail = [];
+      renderLiveTranscript();
+    } else if (msg.type === "eou") {
+      $("mLid").textContent = `EOU ${(msg.p * 100).toFixed(0)}%`;
+    } else if (msg.type === "error") {
+      setStatus("WebSocket error: " + msg.message, "error", "ws /v1/realtime");
+    } else if (msg.type === "done") {
+      const pcm = mergeChunks16k(recChunks16k);
+      const dur = pcm.length / 16000;
+      $("mDur").textContent = `${dur.toFixed(2)}s`;
+      $("mTime").textContent = "live";
+      if (pcm.length > 0) setPlayerSource(URL.createObjectURL(encodeWav16k(pcm, 16000)));
+      renderUnitsInteractive(liveCommitted);
+      $("jsonBox").textContent = JSON.stringify({ events: liveEventsLog, units: liveCommitted, text: formatUnitsText(liveCommitted) }, null, 2);
+      $("toggleJsonBtn").disabled = false;
+      setStatus(`Live session finished · ${dur.toFixed(2)}s audio · ${liveCommitted.length} Khmer units`, "idle", "ws /v1/realtime");
+    }
+  };
+  ws.onerror = () => setStatus("WebSocket connection error", "error", "ws /v1/realtime");
+  return ws;
 }
 
 $("recBtn").addEventListener("click", async () => {
@@ -582,16 +789,30 @@ $("recBtn").addEventListener("click", async () => {
     try {
       recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      recSampleRate = audioCtx.sampleRate;
+      const srcRate = audioCtx.sampleRate;
       recSource = audioCtx.createMediaStreamSource(recStream);
       analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024;
       recNode = audioCtx.createScriptProcessor(4096, 1, 1);
-      recChunks = [];
-      recNode.onaudioprocess = e => { if (isRecording) recChunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+      recChunks16k = [];
+
+      if (micMode === "live") {
+        liveWs = openLiveSocket();
+      } else {
+        setStatus("Recording from microphone… click Stop when finished.", "busy", "mic");
+      }
+
+      recNode.onaudioprocess = e => {
+        if (!isRecording) return;
+        const f16 = resampleBlock(new Float32Array(e.inputBuffer.getChannelData(0)), srcRate);
+        recChunks16k.push(f16);
+        if (micMode === "live" && liveWs && liveWs.readyState === WebSocket.OPEN) {
+          liveWs.send(floatToPcm16(f16).buffer);
+        }
+      };
       recSource.connect(analyser); analyser.connect(recNode); recNode.connect(audioCtx.destination);
       isRecording = true; recStartTs = performance.now();
-      btn.textContent = "■ Stop & Transcribe"; btn.classList.add("recording");
-      setStatus("Recording from microphone… click Stop when finished.", "busy", "mic");
+      btn.textContent = micMode === "live" ? "■ Stop Live Dictation" : "■ Stop & Transcribe";
+      btn.classList.add("recording");
       recTimerId = setInterval(() => {
         const s = (performance.now() - recStartTs) / 1000;
         $("recTimer").textContent = `${Math.floor(s / 60).toString().padStart(2, "0")}:${(s % 60).toFixed(1).padStart(4, "0")}`;
@@ -602,14 +823,24 @@ $("recBtn").addEventListener("click", async () => {
     }
   } else {
     isRecording = false; clearInterval(recTimerId); cancelAnimationFrame(waveRaf);
-    btn.textContent = "● Start Recording"; btn.classList.remove("recording");
+    btn.textContent = micMode === "live" ? "● Start Live Dictation" : "● Start Recording";
+    btn.classList.remove("recording");
     if (recNode) recNode.disconnect();
     if (analyser) analyser.disconnect();
     if (recSource) recSource.disconnect();
     if (recStream) recStream.getTracks().forEach(t => t.stop());
     if (audioCtx) { audioCtx.close(); audioCtx = null; }
     drawIdleWave();
-    const pcm16k = downsampleTo16k(recChunks, recSampleRate);
+
+    if (micMode === "live") {
+      if (liveWs && liveWs.readyState === WebSocket.OPEN) {
+        setStatus("Finalizing live stream…", "busy", "ws /v1/realtime");
+        liveWs.send(JSON.stringify({ type: "finish" }));
+      }
+      return;
+    }
+
+    const pcm16k = mergeChunks16k(recChunks16k);
     if (pcm16k.length < 1600) { setStatus("Recording too short (<0.1s).", "error", "mic"); return; }
     await sendTranscription(encodeWav16k(pcm16k, 16000), "mic-recording.wav");
   }

@@ -1,4 +1,4 @@
-# Khmer TinyASR v0.1 — REST API Reference
+# Khmer TinyASR v0.2 — REST & WebSocket API Reference
 
 Base URL (default): `http://127.0.0.1:8000`
 
@@ -9,119 +9,90 @@ When set, all `/v1/*` routes require one of:
 
 - `Authorization: Bearer <your-key>`
 - `X-API-Key: <your-key>`
+- Query parameter `?api_key=<your-key>` on `WS /v1/realtime` (for browser `WebSocket` clients that cannot set custom headers)
 
 `/health`, `/`, and `/ui` remain accessible without authentication.
 
 ---
 
-## Endpoints
+## REST Endpoints
 
 ### `GET /health`
 
-Returns engine readiness and runtime metadata:
-
-```json
-{
-  "status": "ok",
-  "service": "khmer-tinyasr",
-  "version": "0.1.0",
-  "tinyasr_version": 10,
-  "model": "en-km.tzf",
-  "languages": ["en", "km"],
-  "threads": 4,
-  "paragraphs": false,
-  "load_ms": 235.4,
-  "auth_enabled": false,
-  "max_upload_mb": 50
-}
-```
+Returns engine readiness and runtime metadata.
 
 ### `GET /v1/models`
 
 OpenAI-compatible model listing (`khmer-tinyasr-v1`, `en-km`, `whisper-1`).
 
----
-
 ### `POST /v1/audio/transcriptions`
 
 Accepts either **`multipart/form-data`** (OpenAI Whisper-compatible) or **raw audio bytes** with query parameters.
-
-#### Parameters
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `file` | binary (multipart) | *required* | Audio file (`wav`, `mp3`, `ogg`, `flac`, `m4a`) |
 | `language` | string | `km` | `km`, `en`, or `auto` (selects via `tinylid`) |
-| `response_format` | string | `json` | `json`, `verbose_json`, or `text` |
+| `response_format` | string | `json` | `json`, `verbose_json`, `text`, **`srt`**, or **`vtt`** |
 | `prompt` | string | `""` | Caller-supplied context text for BPE shallow-fusion biasing |
 | `hotwords` | string | `""` | Comma/newline-separated or JSON array of explicit phrases to boost |
 | `beam` | integer | `4` | Beam width (`1`–`8`; `4` = best accuracy, `1` = fastest greedy) |
 | `mode` | string | `file` | `file` (full-context pass) or `streaming` (simulated live session) |
 | `reference` | string | `""` | Optional expected Khmer text; adds `cer` summary in `verbose_json` |
 
-#### `response_format=json` (Default)
+#### Subtitle Formats (`srt` & `vtt`)
 
-```json
-{
-  "text": "វាមានផលប៉ះពាល់សង្គម និងនយោបាយជាច្រើន"
-}
-```
+- `response_format=srt` returns `application/x-subrip; charset=utf-8`:
+  ```srt
+  1
+  00:00:00,200 --> 00:00:04,120
+  វាមានផលប៉ះពាល់សង្គម និងនយោបាយជាច្រើន
+  ```
+- `response_format=vtt` returns `text/vtt; charset=utf-8`:
+  ```vtt
+  WEBVTT
 
-#### `response_format=verbose_json`
-
-Includes standard OpenAI `words` plus Khmer-specific `units` (with `join` flags), `language_detection`, and `metrics`:
-
-```json
-{
-  "task": "transcribe",
-  "language": "km",
-  "duration": 9.54,
-  "text": "ការដើមឡើយសម្លៀកបំពាក់...",
-  "words": [
-    { "word": "ការ", "start": 1.36, "end": 1.4 },
-    { "word": "ដើម", "start": 1.72, "end": 1.88 }
-  ],
-  "language_detection": {
-    "detected": "km",
-    "probability": 0.9452
-  },
-  "mode": "file",
-  "beam": 4,
-  "metrics": {
-    "inference_sec": 0.146,
-    "realtime_factor": 0.0153,
-    "speed_x_realtime": 65.2
-  },
-  "units": [
-    { "text": "ការ", "start": 1.36, "end": 1.4, "join": false },
-    { "text": "ដើម", "start": 1.72, "end": 1.88, "join": true }
-  ]
-}
-```
-
-#### Reconstructing Khmer Text from `units`
-
-Khmer has no spaces between words; concatenate units directly when `join === true` and insert a space when `join === false` (after the first unit):
-
-```js
-let out = "";
-for (const [i, u] of res.units.entries()) {
-  if (i > 0 && !u.join && !out.endsWith("\n")) out += " ";
-  out += u.text;
-}
-```
-
----
+  00:00:00.200 --> 00:00:04.120
+  វាមានផលប៉ះពាល់សង្គម និងនយោបាយជាច្រើន
+  ```
 
 ### `POST /v1/audio/detect-language`
 
-Detects whether spoken audio is Khmer (`km`) or English (`en`) via `tinylid` + Silero VAD:
+Detects whether spoken audio is Khmer (`km`) or English (`en`) via `tinylid` + Silero VAD.
 
-```json
-{
-  "detected": "km",
-  "probability": 0.9452,
-  "candidates": ["en", "km"],
-  "duration": 22.32
-}
-```
+---
+
+## Real-Time WebSocket Streaming
+
+### `WS /v1/realtime`
+
+Stream live audio and receive low-latency Khmer transcription events backed by `tinyasr::Session` (Silero VAD + streaming Zipformer + full-context re-decode + neural end-of-turn detection).
+
+#### Query Parameters
+
+| Param | Default | Description |
+|---|---|---|
+| `language` | `km` | `km` or `en` |
+| `beam` | `4` | Beam width for full-context re-decodes (`1`–`8`) |
+| `sample_rate` | `16000` | Input PCM sample rate in Hz (`8000`–`96000`; auto-resampled to `16000`) |
+| `format` | `pcm16` | Binary frame format: `pcm16` (signed 16-bit LE) or `f32` (32-bit LE float) |
+| `low_cpu` | `false` | Reduce re-decode frequency on low-power devices |
+| `prompt` | *(none)* | Optional context biasing text |
+| `hotwords` | *(none)* | Optional comma-separated or JSON array of hotwords |
+| `api_key` | *(none)* | Optional API key when `KHMER_TINYASR_API_KEY` is enabled |
+
+#### Client → Server Messages
+
+- **Binary frame**: raw mono PCM chunk (`pcm16` or `f32`)
+- **Text JSON**: `{"type": "finish"}` — flush remaining audio, emit final `commit` + `done`, and close
+- **Text JSON**: `{"type": "ping"}` — server replies `{"type": "pong"}`
+
+#### Server → Client Messages
+
+- `{"type": "ready", "language": "km", "beam": 4, "sample_rate": 16000, "input_sample_rate": 16000, "format": "pcm16", "chunk_ms": 320}`
+- `{"type": "partial", "open": [...], "tail": [...], "open_text": "...", "tail_text": "..."}`
+- `{"type": "eou", "at": 1.84, "p": 0.91}`
+- `{"type": "commit", "words": [...], "text": "..."}`
+- `{"type": "replace", "words": [...], "text": "..."}` (when `--paragraphs` is enabled)
+- `{"type": "done"}`
+- `{"type": "error", "message": "..."}`

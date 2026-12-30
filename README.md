@@ -1,21 +1,22 @@
-# Khmer TinyASR (`v0.1`)
+# Khmer TinyASR (`v0.2`)
 
-**Open-source, CPU-only Khmer speech-to-text server and CLI** powered by [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (`en-km.tzf`, INT4 Zipformer).
+**Open-source, CPU-only Khmer speech-to-text server, real-time WebSocket engine, subtitle generator, and CLI** powered by [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (`en-km.tzf`, INT4 Zipformer).
 
-Drop-in compatible with OpenAI Whisper SDKs — zero GPU required, ~30 MiB model download, **60–70× realtime** on standard desktop CPUs, with native **Khmer syllable timestamps**, **`km`/`en` language detection (`tinylid`)**, **caller-supplied hotwords/prompt biasing**, and an **embedded Web Test Studio (`/ui`)**.
+Drop-in compatible with OpenAI Whisper SDKs — zero GPU required, ~30 MiB model download, **60–70× realtime** on standard desktop CPUs, with **live WebSocket streaming**, **`.srt`/`.vtt` Khmer subtitle export**, **`km`/`en` language detection (`tinylid`)**, **batch CER benchmarking (`eval`)**, and an **embedded Web Studio (`/ui`)**.
 
 ---
 
-## Features (`v0.1` MVP)
+## Features (`v0.2.0`)
 
 - **Single native Rust binary + Docker image** — keeps `en-km.tzf`, Silero VAD, and `tinylid` hot in RAM (~120–150 MiB).
-- **OpenAI-compatible REST API** — `POST /v1/audio/transcriptions` (`json`, `verbose_json`, `text`) works with the official Python, TypeScript/Node, Go, and PHP OpenAI SDKs, n8n, Dify, and LangChain.
+- **OpenAI-compatible REST API** — `POST /v1/audio/transcriptions` (`json`, `verbose_json`, `text`, **`srt`**, **`vtt`**) works with official Python, TypeScript/Node, Go, and PHP OpenAI SDKs, n8n, Dify, and LangChain.
+- **Real-Time WebSocket Streaming (`WS /v1/realtime`)** — stream 16 kHz PCM16 or float32 audio chunks and receive live `partial`, `commit`, `replace`, and `eou` (end-of-turn) JSON events.
+- **Native Khmer Subtitles (`.srt` / `.vtt`)** — groups Khmer syllable timestamps into clean, readable cues without splitting mid-syllable.
+- **Khmer Evaluation CLI (`khmer-tinyasr eval`)** — benchmark normalized Khmer CER & realtime speed across JSON manifests or TSV datasets.
 - **Pure-Rust audio decoding** — accepts WAV, MP3, OGG/Vorbis, FLAC, and M4A/AAC directly without `ffmpeg`, auto-downmixing and resampling to 16 kHz mono.
-- **Khmer syllable timestamps** — returns per-syllable `{ text, start, end, join }` units for accurate Khmer word reconstruction and audio-synced highlighting.
-- **Caller-supplied context biasing** — pass `prompt` or `hotwords` per request to boost custom Khmer or English proper nouns.
-- **Automatic model downloader** — fetches and SHA-256 verifies `en-km.tzf.gz`, `silero_vad.onnx.gz`, `tinylid.bin.gz`, and `tinypar.tpar.gz` from Hugging Face (with GitHub fallback).
+- **Caller-supplied context biasing** — pass `prompt` or `hotwords` per request (REST or WebSocket) to boost custom Khmer or English proper nouns.
 - **Production-ready controls** — optional Bearer / `X-API-Key` auth (`KHMER_TINYASR_API_KEY`, off by default), configurable CORS, upload size limits, and `/health` probe.
-- **Built-in Web Studio (`/ui`)** — record from your mic, upload files, inspect syllable timestamps, and test CER locally.
+- **Built-in Web Studio (`/ui`)** — live WebSocket Khmer dictation, file uploads, click-to-seek Khmer syllable timestamps, 1-click `.srt`/`.vtt` download, and CER checker.
 
 ---
 
@@ -25,13 +26,6 @@ Drop-in compatible with OpenAI Whisper SDKs — zero GPU required, ~30 MiB model
 
 ```bash
 docker compose up --build
-```
-
-Or directly:
-
-```bash
-docker build -t khmer-tinyasr:v0.1 .
-docker run -p 8000:8000 -v khmer_tinyasr_models:/models khmer-tinyasr:v0.1
 ```
 
 Open the built-in Studio at **http://localhost:8000/ui**.
@@ -44,65 +38,60 @@ cargo build --release --bin khmer-tinyasr
 # Pre-download models (optional — also happens automatically on first serve)
 ./target/release/khmer-tinyasr models pull --model-dir ./models
 
-# Start the HTTP server
+# Start the HTTP + WebSocket server
 ./target/release/khmer-tinyasr serve --host 127.0.0.1 --port 8000 --model-dir ./models --threads 4
 ```
 
-### 3. Transcribe a File via CLI
+### 3. CLI: Transcribe, Subtitles & CER Evaluation
 
 ```bash
-./target/release/khmer-tinyasr transcribe sample.wav --lang km --model-dir ./models
+# Plain Khmer transcript
+./target/release/khmer-tinyasr transcribe sample.wav --lang km
+
+# Export Khmer SRT or WebVTT subtitles
+./target/release/khmer-tinyasr transcribe video_audio.mp3 --lang km --format srt > output.srt
+./target/release/khmer-tinyasr transcribe video_audio.mp3 --lang km --format vtt > output.vtt
+
+# Benchmark Khmer CER on a JSON manifest or TSV file
+./target/release/khmer-tinyasr eval dataset.json --lang km
 ```
 
 ---
 
 ## API Usage
 
-### cURL
+### cURL (JSON or Subtitles)
 
 ```bash
+# Verbose JSON with Khmer syllable timestamps
 curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
   -F "file=@khmer.wav" \
   -F "language=km" \
   -F "response_format=verbose_json"
+
+# Export SRT subtitles directly
+curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
+  -F "file=@khmer.wav" \
+  -F "language=km" \
+  -F "response_format=srt" > khmer.srt
 ```
 
-### Python (OpenAI SDK)
+### Real-Time WebSocket (`WS /v1/realtime`)
 
-```python
-from openai import OpenAI
-
-client = OpenAI(base_url="http://127.0.0.1:8000/v1", api_key="local")
-
-with open("khmer.wav", "rb") as f:
-    res = client.audio.transcriptions.create(
-        model="khmer-tinyasr-v1",
-        file=f,
-        language="km",
-        response_format="verbose_json",
-    )
-
-print(res.text)
+```js
+const ws = new WebSocket("ws://127.0.0.1:8000/v1/realtime?language=km&beam=4&sample_rate=16000&format=pcm16");
+ws.onmessage = (e) => {
+  const ev = JSON.parse(e.data);
+  if (ev.type === "partial") console.log("LIVE:", ev.open_text, ev.tail_text);
+  if (ev.type === "commit") console.log("FINAL:", ev.text);
+};
+// Stream Int16Array PCM frames via ws.send(int16.buffer), then finish:
+// ws.send(JSON.stringify({ type: "finish" }));
 ```
 
-### Node.js / TypeScript (OpenAI SDK)
+### Python & Node.js (OpenAI SDK Drop-In)
 
-```ts
-import fs from "fs";
-import OpenAI from "openai";
-
-const client = new OpenAI({ baseURL: "http://127.0.0.1:8000/v1", apiKey: "local" });
-
-const res = await client.audio.transcriptions.create({
-  model: "khmer-tinyasr-v1",
-  file: fs.createReadStream("khmer.wav"),
-  language: "km",
-});
-
-console.log(res.text);
-```
-
-See [docs/api.md](docs/api.md) for full REST parameters, response schemas, authentication, and Khmer syllable reconstruction details, plus runnable scripts in `examples/`.
+See runnable scripts in `examples/openai-python/`, `examples/openai-node/`, `examples/curl/`, and `examples/browser-realtime/`, plus the complete reference in [docs/api.md](docs/api.md).
 
 ---
 
@@ -114,7 +103,7 @@ See [docs/api.md](docs/api.md) for full REST parameters, response schemas, authe
 | `KHMER_TINYASR_PORT` | `--port` | `8000` | Listen port |
 | `KHMER_TINYASR_MODEL_DIR` | `--model-dir` | `./models` | Directory to cache/load unpacked models |
 | `KHMER_TINYASR_THREADS` | `--threads` | `4` | CPU threads for ASR & `tinylid` |
-| `KHMER_TINYASR_API_KEY` | `--api-key` | *(unset)* | Optional Bearer / `X-API-Key` auth for `/v1/*` |
+| `KHMER_TINYASR_API_KEY` | `--api-key` | *(unset)* | Optional Bearer / `X-API-Key` (or `?api_key=` for WS) auth on `/v1/*` |
 | `KHMER_TINYASR_CORS_ORIGIN` | `--cors-origin` | `*` | Allowed CORS origins (`*` or comma-separated) |
 | `KHMER_TINYASR_MAX_UPLOAD_MB` | `--max-upload-mb` | `50` | Max audio payload size in MB |
 | `KHMER_TINYASR_NO_DOWNLOAD` | `--no-download` | `false` | Fail instead of downloading missing models |

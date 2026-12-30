@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Khmer TinyASR — Minimal Live WebSocket Example</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; }
+  #out { border: 1px solid #ccc; border-radius: 8px; padding: 16px; min-height: 120px; font-size: 20px; line-height: 1.8; margin-top: 16px; }
+  .open { color: #2563eb; }
+  .tail { color: #9ca3af; }
+</style>
+</head>
+<body>
+  <h2>Khmer TinyASR — Real-Time WebSocket Mic Example</h2>
+  <p>Connects to <code>ws://127.0.0.1:8000/v1/realtime?language=km&amp;beam=4</code></p>
+  <button id="btn">Start Live Mic</button>
+  <div id="out">Click "Start Live Mic" and speak Khmer…</div>
+
+<script>
+const WS_URL = "ws://127.0.0.1:8000/v1/realtime?language=km&beam=4&sample_rate=16000&format=pcm16";
+let ws, ctx, stream, node, running = false;
+let committed = [], openText = "", tailText = "";
+
+function render() {
+  document.getElementById("out").innerHTML =
+    `${committed.join(" ")} <span class="open">${openText}</span> <span class="tail">${tailText}</span>`;
+}
+
+function resampleTo16kPcm16(f32, srcRate) {
+  const ratio = srcRate / 16000;
+  const len = Math.round(f32.length / ratio);
+  const pcm = new Int16Array(len);
+  for (let i = 0; i < len; i++) {
+    const idx = Math.floor(i * ratio);
+    const s = Math.max(-1, Math.min(1, f32[idx] || 0));
+    pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return pcm;
+}
+
+document.getElementById("btn").onclick = async () => {
+  const btn = document.getElementById("btn");
+  if (!running) {
+    committed = []; openText = ""; tailText = "";
+    ws = new WebSocket(WS_URL);
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.type === "partial") { openText = m.open_text || ""; tailText = m.tail_text || ""; render(); }
+      if (m.type === "commit") { committed.push(m.text); openText = ""; tailText = ""; render(); }
+    };
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    ctx = new AudioContext();
+    const src = ctx.createMediaStreamSource(stream);
+    node = ctx.createScriptProcessor(4096, 1, 1);
+    node.onaudioprocess = e => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(resampleTo16kPcm16(e.inputBuffer.getChannelData(0), ctx.sampleRate).buffer);
+      }
+    };
+    src.connect(node); node.connect(ctx.destination);
+    running = true; btn.textContent = "Stop";
+  } else {
+    running = false; btn.textContent = "Start Live Mic";
+    node.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close();
+    if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "finish" }));
+  }
+};
+</script>
+</body>
+</html>

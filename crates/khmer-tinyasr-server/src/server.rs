@@ -17,8 +17,11 @@ use tower_http::trace::TraceLayer;
 use tracing::{error, info};
 
 use khmer_tinyasr_core::{
-    CoreError, DecodeMode, KhmerEngine, TranscribeOptions, TranscribeResult,
+    CoreError, DecodeMode, KhmerEngine, SubtitleConfig, TranscribeOptions, TranscribeResult,
+    format_srt, format_vtt,
 };
+
+use crate::realtime::ws_realtime;
 
 const STUDIO_HTML: &str = include_str!("../../../web/index.html");
 
@@ -109,6 +112,7 @@ pub fn build_router(state: AppState, cors_origin: &str) -> Router {
         .route("/v1/models", get(list_models))
         .route("/v1/audio/transcriptions", post(transcribe_audio))
         .route("/v1/audio/detect-language", post(detect_language))
+        .route("/v1/realtime", get(ws_realtime))
         .layer(middleware::from_fn_with_state(state.clone(), require_api_key));
 
     let cors = build_cors(cors_origin);
@@ -169,7 +173,19 @@ async fn require_api_key(
         .get("x-api-key")
         .and_then(|v| v.to_str().ok());
 
-    let provided = bearer.or(x_api_key);
+    // Browser WebSocket API cannot set custom headers, so allow `?api_key=` on /v1/realtime
+    let query_api_key = if req.uri().path() == "/v1/realtime" {
+        req.uri().query().and_then(|q| {
+            q.split('&').find_map(|pair| {
+                let (k, v) = pair.split_once('=')?;
+                (k == "api_key").then_some(v)
+            })
+        })
+    } else {
+        None
+    };
+
+    let provided = bearer.or(x_api_key).or(query_api_key);
     if provided == Some(expected) {
         Ok(next.run(req).await)
     } else {
@@ -242,7 +258,7 @@ async fn list_models() -> impl IntoResponse {
     }))
 }
 
-fn parse_hotwords(raw: &str) -> Vec<String> {
+pub(crate) fn parse_hotwords(raw: &str) -> Vec<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Vec::new();
@@ -415,12 +431,22 @@ async fn transcribe_audio(
             res.text,
         )
             .into_response(),
+        "srt" => (
+            [(header::CONTENT_TYPE, "application/x-subrip; charset=utf-8")],
+            format_srt(&res.units, SubtitleConfig::default()),
+        )
+            .into_response(),
+        "vtt" => (
+            [(header::CONTENT_TYPE, "text/vtt; charset=utf-8")],
+            format_vtt(&res.units, SubtitleConfig::default()),
+        )
+            .into_response(),
         "verbose_json" => Json(VerboseTranscriptionResponse::from(res)).into_response(),
         "json" | "" => Json(json!({ "text": res.text })).into_response(),
         other => api_error(
             StatusCode::BAD_REQUEST,
             "unsupported_format",
-            format!("Unsupported response_format '{other}'. Supported in v0.1: json, verbose_json, text."),
+            format!("Unsupported response_format '{other}'. Supported: json, verbose_json, text, srt, vtt."),
         ),
     }
 }
