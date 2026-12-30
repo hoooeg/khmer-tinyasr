@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "khmer-tinyasr"
+version = "0.3.0.dev0"
+description = "Zero-dependency Python client SDK for Khmer TinyASR (REST, SRT/VTT subtitles, and real-time WebSocket streaming)"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+keywords = ["khmer", "asr", "speech-to-text", "tinyasr", "subtitles", "websocket", "cambodia"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/hoooeg/khmer-tinyasr"
+Repository = "https://github.com/hoooeg/khmer-tinyasr"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+khmer_tinyasr = ["py.typed"]

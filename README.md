@@ -123,6 +123,18 @@ const res = await asr.transcribe(audioBytes, { language: "km" });
 const srt = await asr.subtitles(audioBytes, "srt", { language: "km" });
 ```
 
+### Python Client SDK (`sdk/python`)
+
+Zero-dependency Python 3.9+ package with typed dataclasses and pure-stdlib WebSocket streaming (see [sdk/python/README.md](sdk/python/README.md)):
+
+```python
+from khmer_tinyasr import KhmerTinyASR
+
+asr = KhmerTinyASR("http://127.0.0.1:8000")
+res = asr.transcribe("khmer.wav", language="km")
+srt = asr.subtitles("khmer.wav", format="srt", language="km")
+```
+
 ### Python & Node.js (OpenAI SDK Drop-In)
 
 See runnable scripts in `examples/openai-python/`, `examples/openai-node/`, `examples/curl/`, and `examples/browser-realtime/`, plus the complete reference in [docs/api.md](docs/api.md).
