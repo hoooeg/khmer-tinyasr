@@ -146,7 +146,7 @@ Zero-backend `<khmer-tinyasr>` Web Component that runs `tinyasr.wasm` + `en-km.t
 
 ### Python & Node.js (OpenAI SDK Drop-In)
 
-See runnable scripts in `examples/telegram-bot/`, `examples/openai-python/`, `examples/openai-node/`, `examples/curl/`, and `examples/browser-realtime/`, plus the complete reference in [docs/api.md](docs/api.md).
+See runnable scripts in `examples/http/` (zero-SDK JS `fetch`, Python, Go, PHP), `examples/telegram-bot/`, `examples/openai-python/`, `examples/openai-node/`, `examples/curl/`, and `examples/browser-realtime/`, plus the complete reference in [docs/api.md](docs/api.md).
 
 ---
 
