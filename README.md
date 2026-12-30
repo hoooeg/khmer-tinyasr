@@ -1,4 +1,8 @@
-# Khmer TinyASR (`v0.2`)
+# Khmer TinyASR
+
+[![CI](https://github.com/hoooeg/khmer-tinyasr/actions/workflows/ci.yml/badge.svg)](https://github.com/hoooeg/khmer-tinyasr/actions/workflows/ci.yml)
+[![Release](https://github.com/hoooeg/khmer-tinyasr/actions/workflows/release.yml/badge.svg)](https://github.com/hoooeg/khmer-tinyasr/releases)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
 **Open-source, CPU-only Khmer speech-to-text server, real-time WebSocket engine, subtitle generator, and CLI** powered by [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (`en-km.tzf`, INT4 Zipformer).
 
@@ -22,7 +26,15 @@ Drop-in compatible with OpenAI Whisper SDKs — zero GPU required, ~30 MiB model
 
 ## Quickstart
 
-### 1. Run with Docker
+### 1. Run Prebuilt Docker Image (No Rust Needed)
+
+```bash
+docker run -p 8000:8000 \
+  -v khmer_tinyasr_models:/models \
+  ghcr.io/hoooeg/khmer-tinyasr:latest
+```
+
+Or build locally with Docker Compose:
 
 ```bash
 docker compose up --build
@@ -30,7 +42,17 @@ docker compose up --build
 
 Open the built-in Studio at **http://localhost:8000/ui**.
 
-### 2. Build & Run from Source (Rust 2024 edition)
+### 2. Download Prebuilt Binary (Linux / Windows / macOS)
+
+Download the latest archive from [GitHub Releases](https://github.com/hoooeg/khmer-tinyasr/releases), extract it, and run:
+
+```bash
+./khmer-tinyasr serve --host 127.0.0.1 --port 8000
+```
+
+Models (`en-km.tzf`, `silero_vad.onnx`, `tinylid.bin`, `tinypar.tpar`) are downloaded and SHA-256 verified automatically on first startup.
+
+### 3. Build & Run from Source (Rust 2024 edition)
 
 ```bash
 cargo build --release --bin khmer-tinyasr
@@ -42,7 +64,7 @@ cargo build --release --bin khmer-tinyasr
 ./target/release/khmer-tinyasr serve --host 127.0.0.1 --port 8000 --model-dir ./models --threads 4
 ```
 
-### 3. CLI: Transcribe, Subtitles & CER Evaluation
+### 4. CLI: Transcribe, Subtitles & CER Evaluation
 
 ```bash
 # Plain Khmer transcript
