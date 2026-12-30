@@ -34,6 +34,22 @@ jobs:
       - name: Build release binary
         run: cargo build --release --bin khmer-tinyasr
 
+  sdk-js-test:
+    name: JS/TS SDK Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run SDK tests
+        working-directory: sdk/js
+        run: npm test
+
   docker-check:
     name: Docker Build Check
     runs-on: ubuntu-latest

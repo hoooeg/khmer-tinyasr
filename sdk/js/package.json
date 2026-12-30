@@ -1,0 +1,39 @@
+{
+  "name": "khmer-tinyasr",
+  "version": "0.3.0-dev",
+  "description": "Zero-dependency TypeScript/JavaScript client SDK for Khmer TinyASR (REST, SRT/VTT subtitles, and real-time WebSocket streaming for Browser & Node.js)",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/sdk.test.mjs"
+  },
+  "keywords": [
+    "khmer",
+    "asr",
+    "speech-to-text",
+    "tinyasr",
+    "websocket",
+    "subtitles",
+    "cambodia"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hoooeg/khmer-tinyasr.git",
+    "directory": "sdk/js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

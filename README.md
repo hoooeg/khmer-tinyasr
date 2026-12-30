@@ -111,6 +111,18 @@ ws.onmessage = (e) => {
 // ws.send(JSON.stringify({ type: "finish" }));
 ```
 
+### TypeScript / JavaScript Client SDK (`sdk/js`)
+
+Zero-dependency universal client for Browser & Node.js 18+ (see [sdk/js/README.md](sdk/js/README.md)):
+
+```ts
+import { KhmerTinyASR, startMicStream } from "./sdk/js/src/index.js";
+
+const asr = new KhmerTinyASR({ baseUrl: "http://127.0.0.1:8000" });
+const res = await asr.transcribe(audioBytes, { language: "km" });
+const srt = await asr.subtitles(audioBytes, "srt", { language: "km" });
+```
+
 ### Python & Node.js (OpenAI SDK Drop-In)
 
 See runnable scripts in `examples/openai-python/`, `examples/openai-node/`, `examples/curl/`, and `examples/browser-realtime/`, plus the complete reference in [docs/api.md](docs/api.md).
