@@ -260,9 +260,9 @@
 
     <div class="pane" id="pane-upload">
       <label class="dropzone" id="dropzone">
-        <input type="file" id="fileInput" accept="audio/*,video/*,.wav,.mp3,.ogg,.flac,.m4a,.webm">
+        <input type="file" id="fileInput" accept="audio/*,video/*,.wav,.mp3,.ogg,.oga,.opus,.flac,.m4a,.webm">
         <div class="dropzone-title">Drop an audio or video file here, or click to browse</div>
-        <div class="dropzone-sub">WAV, MP3, OGG, FLAC, M4A decoded natively in Rust (browser fallback for video/WebM)</div>
+        <div class="dropzone-sub">WAV, MP3, OGG/Opus (Telegram voice notes), FLAC, M4A decoded natively in Rust</div>
       </label>
     </div>
 
@@ -653,7 +653,7 @@ const dz = $("dropzone");
 async function handleFile(file) {
   if (!file) return;
   const ext = (file.name.split(".").pop() || "").toLowerCase();
-  if (["wav", "mp3", "ogg", "flac", "m4a"].includes(ext)) {
+  if (["wav", "mp3", "ogg", "oga", "opus", "flac", "m4a"].includes(ext)) {
     await sendTranscription(file, file.name);
   } else {
     setStatus(`Decoding ${file.name} in browser…`, "busy", file.name);

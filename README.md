@@ -17,7 +17,7 @@ Drop-in compatible with OpenAI Whisper SDKs — zero GPU required, ~30 MiB model
 - **Real-Time WebSocket Streaming (`WS /v1/realtime`)** — stream 16 kHz PCM16 or float32 audio chunks and receive live `partial`, `commit`, `replace`, and `eou` (end-of-turn) JSON events.
 - **Native Khmer Subtitles (`.srt` / `.vtt`)** — groups Khmer syllable timestamps into clean, readable cues without splitting mid-syllable.
 - **Khmer Evaluation CLI (`khmer-tinyasr eval`)** — benchmark normalized Khmer CER & realtime speed across JSON manifests or TSV datasets.
-- **Pure-Rust audio decoding** — accepts WAV, MP3, OGG/Vorbis, FLAC, and M4A/AAC directly without `ffmpeg`, auto-downmixing and resampling to 16 kHz mono.
+- **Pure-Rust audio decoding** — accepts WAV, MP3, **OGG/Opus (Telegram voice notes)**, OGG/Vorbis, FLAC, and M4A/AAC directly without `ffmpeg`, auto-downmixing and resampling to 16 kHz mono.
 - **Caller-supplied context biasing** — pass `prompt` or `hotwords` per request (REST or WebSocket) to boost custom Khmer or English proper nouns.
 - **Production-ready controls** — optional Bearer / `X-API-Key` auth (`KHMER_TINYASR_API_KEY`, off by default), configurable CORS, upload size limits, and `/health` probe.
 - **Built-in Web Studio (`/ui`)** — live WebSocket Khmer dictation, file uploads, click-to-seek Khmer syllable timestamps, 1-click `.srt`/`.vtt` download, and CER checker.
@@ -137,7 +137,7 @@ srt = asr.subtitles("khmer.wav", format="srt", language="km")
 
 ### Python & Node.js (OpenAI SDK Drop-In)
 
-See runnable scripts in `examples/openai-python/`, `examples/openai-node/`, `examples/curl/`, and `examples/browser-realtime/`, plus the complete reference in [docs/api.md](docs/api.md).
+See runnable scripts in `examples/telegram-bot/`, `examples/openai-python/`, `examples/openai-node/`, `examples/curl/`, and `examples/browser-realtime/`, plus the complete reference in [docs/api.md](docs/api.md).
 
 ---
 

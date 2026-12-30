@@ -1,0 +1,26 @@
+services:
+  khmer-tinyasr:
+    image: ghcr.io/hoooeg/khmer-tinyasr:latest
+    environment:
+      KHMER_TINYASR_HOST: "0.0.0.0"
+      KHMER_TINYASR_PORT: "8000"
+      KHMER_TINYASR_THREADS: "4"
+    volumes:
+      - khmer_tinyasr_models:/models
+    restart: unless-stopped
+
+  telegram-bot:
+    build:
+      context: ../..
+      dockerfile: examples/telegram-bot/Dockerfile
+    depends_on:
+      - khmer-tinyasr
+    environment:
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN}"
+      KHMER_TINYASR_URL: "http://khmer-tinyasr:8000"
+      DEFAULT_LANG: "km"
+      BEAM: "4"
+    restart: unless-stopped
+
+volumes:
+  khmer_tinyasr_models:

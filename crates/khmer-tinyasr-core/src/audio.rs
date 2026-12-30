@@ -2,7 +2,7 @@ use std::io::Cursor;
 
 use serde::{Deserialize, Serialize};
 use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{CODEC_TYPE_NULL, DecoderOptions};
+use symphonia::core::codecs::{CODEC_TYPE_NULL, CODEC_TYPE_OPUS, DecoderOptions};
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::FormatOptions;
 use symphonia::core::io::MediaSourceStream;
@@ -127,8 +127,56 @@ fn decode_with_symphonia(bytes: &[u8], filename_hint: Option<&str>) -> Result<(V
         .ok_or_else(|| CoreError::AudioDecode("no supported audio track found".into()))?;
 
     let track_id = track.id;
+    let codec = track.codec_params.codec;
     let mut sample_rate = track.codec_params.sample_rate.unwrap_or(0);
     let mut channels = track.codec_params.channels.map(|c| c.count() as u16).unwrap_or(0);
+
+    // Pure-Rust Opus decode path (Telegram .ogg/.oga voice notes, WhatsApp .opus, WebM/Opus)
+    if codec == CODEC_TYPE_OPUS {
+        let ch = (channels.max(1) as usize).min(2);
+        let pre_skip_48k = track.codec_params.delay.unwrap_or(0) as usize;
+        let orig_sr = if sample_rate == 0 { 48_000 } else { sample_rate };
+        let mut decoder = opus_decoder::OpusDecoder::new(TARGET_SAMPLE_RATE, ch)
+            .map_err(|e| CoreError::AudioDecode(format!("opus decoder init failed: {e:?}")))?;
+
+        // Max Opus frame duration is 120 ms -> 1920 samples per channel at 16 kHz
+        let mut frame_buf = vec![0.0f32; 1920 * ch];
+        let mut interleaved: Vec<f32> = Vec::new();
+
+        loop {
+            let packet = match format.next_packet() {
+                Ok(p) => p,
+                Err(SymphoniaError::IoError(err)) if err.kind() == std::io::ErrorKind::UnexpectedEof => break,
+                Err(SymphoniaError::ResetRequired) => continue,
+                Err(e) => return Err(CoreError::AudioDecode(format!("opus container error: {e}"))),
+            };
+            if packet.track_id() != track_id || packet.buf().is_empty() {
+                continue;
+            }
+            match decoder.decode_float(packet.buf(), &mut frame_buf, false) {
+                Ok(samples_per_ch) => {
+                    interleaved.extend_from_slice(&frame_buf[..samples_per_ch * ch]);
+                }
+                Err(_) => continue,
+            }
+        }
+
+        if interleaved.is_empty() {
+            return Err(CoreError::AudioDecode("decoded Opus stream is empty".into()));
+        }
+
+        // Convert 48 kHz pre-skip to 16 kHz sample count and trim leading encoder delay
+        let skip_samples = (pre_skip_48k / 3) * ch;
+        let trimmed = if skip_samples < interleaved.len() {
+            &interleaved[skip_samples..]
+        } else {
+            &interleaved[..]
+        };
+
+        let (pcm16k, mut meta) = finalize_pcm(trimmed, TARGET_SAMPLE_RATE, ch as u16);
+        meta.orig_sample_rate = orig_sr;
+        return Ok((pcm16k, meta));
+    }
 
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params, &DecoderOptions::default())
