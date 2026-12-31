@@ -165,6 +165,7 @@ See runnable scripts in `examples/http/` (zero-SDK JS `fetch`, Python, Go, PHP),
 | `KHMER_TINYASR_API_KEY` | `--api-key` | *(unset)* | Optional Bearer / `X-API-Key` (or `?api_key=` for WS) auth on `/v1/*` |
 | `KHMER_TINYASR_CORS_ORIGIN` | `--cors-origin` | `*` | Allowed CORS origins (`*` or comma-separated) |
 | `KHMER_TINYASR_MAX_UPLOAD_MB` | `--max-upload-mb` | `50` | Max audio payload size in MB |
+| `KHMER_TINYASR_MAX_AUDIO_SEC` | `--max-audio-sec` | `3600` | Max decoded audio duration in seconds (`0` = unlimited) |
 | `KHMER_TINYASR_MAX_CONCURRENT` | `--max-concurrent` | `4` | Max concurrent REST inference jobs (queued via Semaphore) |
 | `KHMER_TINYASR_MAX_WS_SESSIONS` | `--max-ws-sessions` | `16` | Max concurrent WebSocket streaming sessions (`503` when full) |
 | `KHMER_TINYASR_WS_IDLE_TIMEOUT_SEC` | `--ws-idle-timeout-sec` | `60` | Idle timeout (seconds) for inactive WebSocket sessions |

@@ -133,9 +133,29 @@ fn decode_with_symphonia(bytes: &[u8], filename_hint: Option<&str>) -> Result<(V
 
     // Pure-Rust Opus decode path (Telegram .ogg/.oga voice notes, WhatsApp .opus, WebM/Opus)
     if codec == CODEC_TYPE_OPUS {
-        let ch = (channels.max(1) as usize).min(2);
-        let pre_skip_48k = track.codec_params.delay.unwrap_or(0) as usize;
-        let orig_sr = if sample_rate == 0 { 48_000 } else { sample_rate };
+        // Parse RFC 7845 OpusHead extra_data as fallback when container omits channels/pre-skip
+        let (head_ch, head_preskip, head_sr) = track
+            .codec_params
+            .extra_data
+            .as_deref()
+            .and_then(parse_opus_head)
+            .unwrap_or((0, 0, 0));
+
+        let ch_raw = if channels > 0 { channels } else { head_ch };
+        let ch = (ch_raw.max(1) as usize).min(2);
+        let pre_skip_48k = track
+            .codec_params
+            .delay
+            .map(|d| d as usize)
+            .filter(|&d| d > 0)
+            .unwrap_or(head_preskip as usize);
+        let orig_sr = if sample_rate > 0 {
+            sample_rate
+        } else if head_sr > 0 {
+            head_sr
+        } else {
+            48_000
+        };
         let mut decoder = opus_decoder::OpusDecoder::new(TARGET_SAMPLE_RATE, ch)
             .map_err(|e| CoreError::AudioDecode(format!("opus decoder init failed: {e:?}")))?;
 
@@ -272,9 +292,103 @@ pub fn resample_linear(input: &[f32], src_rate: u32, dst_rate: u32) -> Vec<f32> 
     out
 }
 
+/// Parse RFC 7845 `OpusHead` packet -> `(channels, pre_skip_48k, input_sample_rate)`.
+fn parse_opus_head(data: &[u8]) -> Option<(u16, u16, u32)> {
+    if data.len() < 19 || &data[0..8] != b"OpusHead" {
+        return None;
+    }
+    let ch = data[9] as u16;
+    let pre_skip = u16::from_le_bytes([data[10], data[11]]);
+    let input_sr = u32::from_le_bytes([data[12], data[13], data[14], data[15]]);
+    Some((ch, pre_skip, input_sr))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn ogg_crc32(data: &[u8]) -> u32 {
+        let mut crc = 0u32;
+        for &b in data {
+            crc ^= (b as u32) << 24;
+            for _ in 0..8 {
+                crc = if (crc & 0x8000_0000) != 0 {
+                    (crc << 1) ^ 0x04C1_1DB7
+                } else {
+                    crc << 1
+                };
+            }
+        }
+        crc
+    }
+
+    fn make_ogg_page(header_type: u8, granule: u64, serial: u32, seq: u32, packets: &[&[u8]]) -> Vec<u8> {
+        let mut lacing = Vec::new();
+        let mut body = Vec::new();
+        for pkt in packets {
+            let mut rem = pkt.len();
+            while rem >= 255 {
+                lacing.push(255u8);
+                rem -= 255;
+            }
+            lacing.push(rem as u8);
+            body.extend_from_slice(pkt);
+        }
+        let mut page = Vec::with_capacity(27 + lacing.len() + body.len());
+        page.extend_from_slice(b"OggS");
+        page.push(0); // version
+        page.push(header_type);
+        page.extend_from_slice(&granule.to_le_bytes());
+        page.extend_from_slice(&serial.to_le_bytes());
+        page.extend_from_slice(&seq.to_le_bytes());
+        page.extend_from_slice(&0u32.to_le_bytes()); // CRC placeholder
+        page.push(lacing.len() as u8);
+        page.extend_from_slice(&lacing);
+        page.extend_from_slice(&body);
+        let crc = ogg_crc32(&page);
+        page[22..26].copy_from_slice(&crc.to_le_bytes());
+        page
+    }
+
+    /// Build a valid RFC 7845 Ogg/Opus bitstream (Telegram voice note format) with N 20ms CELT silence frames.
+    fn make_test_ogg_opus(channels: u8, num_frames: usize) -> Vec<u8> {
+        let serial = 0x1234_5678u32;
+        let pre_skip: u16 = 312;
+
+        // OpusHead (19 bytes)
+        let mut opus_head = Vec::with_capacity(19);
+        opus_head.extend_from_slice(b"OpusHead");
+        opus_head.push(1); // version
+        opus_head.push(channels);
+        opus_head.extend_from_slice(&pre_skip.to_le_bytes());
+        opus_head.extend_from_slice(&48_000u32.to_le_bytes());
+        opus_head.extend_from_slice(&0i16.to_le_bytes()); // output gain
+        opus_head.push(0); // channel mapping family
+
+        // OpusTags
+        let mut opus_tags = Vec::new();
+        opus_tags.extend_from_slice(b"OpusTags");
+        opus_tags.extend_from_slice(&13u32.to_le_bytes());
+        opus_tags.extend_from_slice(b"khmer-tinyasr");
+        opus_tags.extend_from_slice(&0u32.to_le_bytes());
+
+        // RFC 6716 valid 20ms fullband CELT silence packet (TOC 0xF8 = mono, 0xFC = stereo)
+        let toc = if channels == 2 { 0xFCu8 } else { 0xF8u8 };
+        let frame = [toc, 0xFF, 0xFE];
+        let frames: Vec<&[u8]> = vec![&frame[..]; num_frames];
+
+        let mut out = Vec::new();
+        out.extend_from_slice(&make_ogg_page(0x02, 0, serial, 0, &[&opus_head]));
+        out.extend_from_slice(&make_ogg_page(0x00, 0, serial, 1, &[&opus_tags]));
+        out.extend_from_slice(&make_ogg_page(
+            0x04,
+            (num_frames as u64) * 960,
+            serial,
+            2,
+            &frames,
+        ));
+        out
+    }
 
     fn make_wav(samples: &[i16], sr: u32, channels: u16) -> Vec<u8> {
         let data_len = (samples.len() * 2) as u32;
@@ -307,5 +421,17 @@ mod tests {
         assert_eq!(meta.orig_channels, 2);
         assert_eq!(pcm.len(), 1600);
         assert!((pcm[0] - 0.5).abs() < 1e-3);
+    }
+
+    #[test]
+    fn decodes_real_ogg_opus_mono_and_stereo_streams() {
+        for ch in [1u8, 2u8] {
+            let ogg = make_test_ogg_opus(ch, 25); // 25 * 20ms = 0.5s
+            let (pcm, meta) = decode_audio_to_16k_mono(&ogg, Some("voice.oga")).unwrap();
+            assert_eq!(meta.orig_channels, ch as u16);
+            assert_eq!(meta.orig_sample_rate, 48_000);
+            // 0.5s at 16 kHz = 8000 samples minus pre_skip (312/3 = 104) = 7896 samples
+            assert_eq!(pcm.len(), 8000 - 104);
+        }
     }
 }

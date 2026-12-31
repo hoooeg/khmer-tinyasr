@@ -68,6 +68,12 @@ pub struct TranscribeOptions {
     pub hotwords: Vec<String>,
     /// Optional reference text to compute normalized CER.
     pub reference: Option<String>,
+    /// Run `tinylid` even when `language` is explicitly given (always runs when `language == "auto"`).
+    #[serde(default)]
+    pub detect_language: bool,
+    /// Optional maximum decoded audio duration in seconds (rejects excessively long clips before inference).
+    #[serde(default)]
+    pub max_audio_sec: Option<f64>,
 }
 
 impl Default for TranscribeOptions {
@@ -79,6 +85,8 @@ impl Default for TranscribeOptions {
             prompt: None,
             hotwords: Vec::new(),
             reference: None,
+            detect_language: false,
+            max_audio_sec: None,
         }
     }
 }
@@ -279,9 +287,23 @@ impl KhmerEngine {
     ) -> Result<TranscribeResult> {
         let (pcm, meta) = decode_audio_to_16k_mono(bytes, filename_hint)?;
 
-        let lid = self.detect_language_pcm(&pcm);
+        if let Some(limit) = opts.max_audio_sec.filter(|&s| s > 0.0) {
+            if meta.duration_sec > limit {
+                return Err(CoreError::InvalidRequest(format!(
+                    "audio duration {:.1}s exceeds maximum allowed {:.1}s",
+                    meta.duration_sec, limit
+                )));
+            }
+        }
 
         let requested = opts.language.trim().to_ascii_lowercase();
+        let need_lid = requested == "auto" || opts.detect_language;
+        let lid = if need_lid {
+            self.detect_language_pcm(&pcm)
+        } else {
+            None
+        };
+
         let active_lang = if requested.is_empty() || requested == "km" || requested == "khmer" {
             "km".to_string()
         } else if requested == "en" || requested == "english" {

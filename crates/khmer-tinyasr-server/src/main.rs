@@ -53,6 +53,10 @@ enum Command {
         #[arg(long, env = "KHMER_TINYASR_MAX_UPLOAD_MB", default_value_t = 50)]
         max_upload_mb: usize,
 
+        /// Maximum decoded audio duration in seconds (0 = unlimited; guards against OOM on huge compressed audio)
+        #[arg(long, env = "KHMER_TINYASR_MAX_AUDIO_SEC", default_value_t = 3600)]
+        max_audio_sec: u64,
+
         /// Maximum concurrent inference jobs queued via Semaphore
         #[arg(long, env = "KHMER_TINYASR_MAX_CONCURRENT", default_value_t = 4)]
         max_concurrent: usize,
@@ -320,6 +324,10 @@ async fn main() -> anyhow::Result<()> {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(50),
+        max_audio_sec: std::env::var("KHMER_TINYASR_MAX_AUDIO_SEC")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(3600),
         max_concurrent: std::env::var("KHMER_TINYASR_MAX_CONCURRENT")
             .ok()
             .and_then(|v| v.parse().ok())
@@ -349,6 +357,7 @@ async fn main() -> anyhow::Result<()> {
             api_key,
             cors_origin,
             max_upload_mb,
+            max_audio_sec,
             max_concurrent,
             max_ws_sessions,
             ws_idle_timeout_sec,
@@ -369,6 +378,7 @@ async fn main() -> anyhow::Result<()> {
                     api_key,
                     cors_origin,
                     max_upload_mb,
+                    max_audio_sec,
                     max_concurrent,
                     max_ws_sessions,
                     ws_idle_timeout_sec,
@@ -417,6 +427,7 @@ async fn main() -> anyhow::Result<()> {
                 prompt,
                 hotwords,
                 reference,
+                ..Default::default()
             };
             let res = engine.transcribe_file_path(&audio, &opts)?;
             let fmt = if json {
@@ -488,6 +499,7 @@ async fn main() -> anyhow::Result<()> {
                     prompt: None,
                     hotwords: Vec::new(),
                     reference: Some(reference.clone()),
+                    ..Default::default()
                 };
                 let res = engine.transcribe_file_path(&audio_path, &opts)?;
                 let cer = compute_cer(&reference, &res.text);
@@ -638,6 +650,7 @@ async fn main() -> anyhow::Result<()> {
                     prompt: None,
                     hotwords: Vec::new(),
                     reference: None,
+                    ..Default::default()
                 };
                 match engine.transcribe_file_path(file, &opts) {
                     Ok(res) => {

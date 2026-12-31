@@ -79,6 +79,22 @@ fn to_hex(bytes: &[u8]) -> String {
     s
 }
 
+fn append_tmp_suffix(path: &Path) -> PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(".tmp");
+    PathBuf::from(os)
+}
+
+/// Replace `dst` with `src` safely on both Unix and Windows (where `fs::rename`
+/// fails if `dst` already exists).
+fn replace_file(src: &Path, dst: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    if dst.exists() {
+        let _ = fs::remove_file(dst);
+    }
+    fs::rename(src, dst)
+}
+
 fn unpack_gz_verified(gz_path: &Path, dst_path: &Path, expected_sha256: &str) -> Result<()> {
     let mut f = File::open(gz_path)?;
     let mut hasher = Sha256::new();
@@ -99,20 +115,20 @@ fn unpack_gz_verified(gz_path: &Path, dst_path: &Path, expected_sha256: &str) ->
         });
     }
 
-    let tmp_out = dst_path.with_extension("tmp");
+    let tmp_out = append_tmp_suffix(dst_path);
     let gz_file = File::open(gz_path)?;
     let mut decoder = GzDecoder::new(gz_file);
     let mut out_file = File::create(&tmp_out)?;
     std::io::copy(&mut decoder, &mut out_file)?;
     out_file.flush()?;
     drop(out_file);
-    fs::rename(&tmp_out, dst_path)?;
+    replace_file(&tmp_out, dst_path)?;
     Ok(())
 }
 
 fn download_gz(artifact: &ModelArtifact, dst_gz: &Path) -> Result<()> {
     let client = reqwest::blocking::Client::builder()
-        .user_agent("khmer-tinyasr/0.1")
+        .user_agent(concat!("khmer-tinyasr/", env!("CARGO_PKG_VERSION")))
         .build()?;
 
     let mut last_err: Option<CoreError> = None;
@@ -120,7 +136,7 @@ fn download_gz(artifact: &ModelArtifact, dst_gz: &Path) -> Result<()> {
         info!(model = artifact.gz_name, %url, "downloading model artifact");
         match client.get(&url).send() {
             Ok(resp) if resp.status().is_success() => {
-                let tmp_gz = dst_gz.with_extension("gz.tmp");
+                let tmp_gz = append_tmp_suffix(dst_gz);
                 let mut file = File::create(&tmp_gz)?;
                 let mut reader = resp;
                 let mut hasher = Sha256::new();
@@ -146,7 +162,7 @@ fn download_gz(artifact: &ModelArtifact, dst_gz: &Path) -> Result<()> {
                     });
                     continue;
                 }
-                fs::rename(&tmp_gz, dst_gz)?;
+                replace_file(&tmp_gz, dst_gz)?;
                 return Ok(());
             }
             Ok(resp) => {

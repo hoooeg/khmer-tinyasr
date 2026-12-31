@@ -13,9 +13,11 @@ Environment variables:
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -28,18 +30,25 @@ _SDK_SRC = Path(__file__).resolve().parents[2] / "sdk" / "python" / "src"
 if _SDK_SRC.exists() and str(_SDK_SRC) not in sys.path:
     sys.path.insert(0, str(_SDK_SRC))
 
-from khmer_tinyasr import KhmerTinyASR, KhmerTinyASRError  # noqa: E402
+from khmer_tinyasr import KhmerTinyASR, KhmerTinyASRError, format_srt  # noqa: E402
 
 BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 ASR_URL = os.environ.get("KHMER_TINYASR_URL", "http://127.0.0.1:8000").strip()
 ASR_API_KEY = os.environ.get("KHMER_TINYASR_API_KEY", "").strip() or None
 DEFAULT_LANG = os.environ.get("DEFAULT_LANG", "km").strip() or "km"
 BEAM = int(os.environ.get("BEAM", "4"))
+MAX_WORKERS = max(1, int(os.environ.get("MAX_WORKERS", "4")))
+ALLOWED_CHAT_IDS: set[int] = {
+    int(x.strip())
+    for x in os.environ.get("ALLOWED_CHAT_IDS", "").split(",")
+    if x.strip().lstrip("-").isdigit()
+}
 
 TG_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 TG_FILE = f"https://api.telegram.org/file/bot{BOT_TOKEN}"
 
-# Per-chat user preferences
+# Per-chat user preferences (guarded for concurrent worker threads)
+_state_lock = threading.Lock()
 chat_lang: dict[int, str] = {}
 chat_srt: dict[int, bool] = {}
 
@@ -136,6 +145,8 @@ def extract_audio_attachment(msg: dict) -> tuple[str, str] | None:
 def handle_message(asr: KhmerTinyASR, msg: dict) -> None:
     chat_id = msg["chat"]["id"]
     msg_id = msg["message_id"]
+    if ALLOWED_CHAT_IDS and chat_id not in ALLOWED_CHAT_IDS:
+        return
     text = (msg.get("text") or "").strip()
 
     if text.startswith("/start") or text.startswith("/help"):
@@ -145,17 +156,20 @@ def handle_message(asr: KhmerTinyASR, msg: dict) -> None:
     if text.startswith("/lang"):
         parts = text.split()
         if len(parts) < 2 or parts[1].lower() not in ("km", "en", "auto"):
-            cur = chat_lang.get(chat_id, DEFAULT_LANG)
+            with _state_lock:
+                cur = chat_lang.get(chat_id, DEFAULT_LANG)
             reply(chat_id, msg_id, f"Current language: {cur}\nUsage: /lang km | /lang en | /lang auto")
             return
         new_lang = parts[1].lower()
-        chat_lang[chat_id] = new_lang
+        with _state_lock:
+            chat_lang[chat_id] = new_lang
         reply(chat_id, msg_id, f"Language updated to: {new_lang}")
         return
 
     if text.startswith("/srt"):
-        enabled = not chat_srt.get(chat_id, False)
-        chat_srt[chat_id] = enabled
+        with _state_lock:
+            enabled = not chat_srt.get(chat_id, False)
+            chat_srt[chat_id] = enabled
         reply(chat_id, msg_id, f"Attach .srt subtitles: {'ON' if enabled else 'OFF'}")
         return
 
@@ -164,21 +178,23 @@ def handle_message(asr: KhmerTinyASR, msg: dict) -> None:
         return
 
     file_id, fallback_name = attachment
-    lang = chat_lang.get(chat_id, DEFAULT_LANG)
-    want_srt = chat_srt.get(chat_id, False)
+    with _state_lock:
+        lang = chat_lang.get(chat_id, DEFAULT_LANG)
+        want_srt = chat_srt.get(chat_id, False)
 
     try:
         tg_call("sendChatAction", {"chat_id": chat_id, "action": "typing"})
         audio_bytes, tg_name = tg_download_file(file_id)
         filename = tg_name or fallback_name
 
+        # Single-pass inference: generate .srt directly from res.units without re-transcribing
         res = asr.transcribe(audio_bytes, language=lang, beam=BEAM, filename=filename)
         transcript = res.text.strip() or "(No speech detected)"
         meta = f"[{res.language} · {res.duration:.1f}s · {res.metrics.speed_x_realtime:.1f}× RT]"
         reply(chat_id, msg_id, f"{transcript}\n\n{meta}")
 
         if want_srt and res.units:
-            srt_text = asr.subtitles(audio_bytes, format="srt", language=res.language, beam=BEAM, filename=filename)
+            srt_text = format_srt(res.units)
             srt_name = Path(filename).stem + ".srt"
             tg_send_document(chat_id, msg_id, srt_name, srt_text.encode("utf-8"), caption="Khmer SRT subtitles")
     except KhmerTinyASRError as e:
@@ -202,32 +218,37 @@ def main() -> None:
 
     me = tg_call("getMe")
     username = me.get("result", {}).get("username", "unknown")
-    print(f"[bot] Telegram bot @{username} polling started (default_lang={DEFAULT_LANG}, beam={BEAM})", flush=True)
+    print(
+        f"[bot] Telegram bot @{username} polling started "
+        f"(default_lang={DEFAULT_LANG}, beam={BEAM}, workers={MAX_WORKERS})",
+        flush=True,
+    )
 
     offset = 0
     backoff = 1.0
-    while True:
-        try:
-            resp = tg_call(
-                "getUpdates",
-                {"offset": offset, "timeout": 25, "allowed_updates": ["message"]},
-                timeout=35.0,
-            )
-            backoff = 1.0
-            for upd in resp.get("result", []):
-                offset = upd["update_id"] + 1
-                if "message" in upd:
-                    handle_message(asr, upd["message"])
-        except KeyboardInterrupt:
-            print("\n[bot] Stopping.", flush=True)
-            break
-        except (urllib.error.URLError, TimeoutError) as e:
-            print(f"[bot] Poll error: {e}; retrying in {backoff:.1f}s", file=sys.stderr, flush=True)
-            time.sleep(backoff)
-            backoff = min(30.0, backoff * 2.0)
-        except Exception as e:
-            print(f"[bot] Unexpected error: {e}", file=sys.stderr, flush=True)
-            time.sleep(2.0)
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        while True:
+            try:
+                resp = tg_call(
+                    "getUpdates",
+                    {"offset": offset, "timeout": 25, "allowed_updates": ["message"]},
+                    timeout=35.0,
+                )
+                backoff = 1.0
+                for upd in resp.get("result", []):
+                    offset = upd["update_id"] + 1
+                    if "message" in upd:
+                        pool.submit(handle_message, asr, upd["message"])
+            except KeyboardInterrupt:
+                print("\n[bot] Stopping.", flush=True)
+                break
+            except (urllib.error.URLError, TimeoutError) as e:
+                print(f"[bot] Poll error: {e}; retrying in {backoff:.1f}s", file=sys.stderr, flush=True)
+                time.sleep(backoff)
+                backoff = min(30.0, backoff * 2.0)
+            except Exception as e:
+                print(f"[bot] Unexpected error: {e}", file=sys.stderr, flush=True)
+                time.sleep(2.0)
 
 
 if __name__ == "__main__":

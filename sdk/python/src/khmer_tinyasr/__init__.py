@@ -1,5 +1,5 @@
 from .client import KhmerTinyASR
-from .khmer import compute_cer, edit_distance, format_units, normalize_khmer
+from .khmer import compute_cer, edit_distance, format_srt, format_units, format_vtt, normalize_khmer
 from .realtime import RealtimeSession
 from .types import (
     CerReport,
@@ -28,6 +28,8 @@ __all__ = [
     "InferenceMetrics",
     "CerReport",
     "format_units",
+    "format_srt",
+    "format_vtt",
     "normalize_khmer",
     "edit_distance",
     "compute_cer",

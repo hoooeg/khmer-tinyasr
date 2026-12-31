@@ -9,7 +9,9 @@ from khmer_tinyasr import (
     RealtimeSession,
     Unit,
     compute_cer,
+    format_srt,
     format_units,
+    format_vtt,
 )
 
 
@@ -49,6 +51,10 @@ class TestKhmerTinyASRUnit(unittest.TestCase):
             Unit("ស្វាគមន៍", 1.5, 2.0, False),
         ]
         self.assertEqual(format_units(units), "សួស្តីអ្នកទាំងអស់គ្នា ស្វាគមន៍")
+        srt = format_srt(units)
+        vtt = format_vtt(units)
+        self.assertIn("1\n00:00:00,000 --> 00:00:02,000\nសួស្តីអ្នកទាំងអស់គ្នា ស្វាគមន៍", srt)
+        self.assertTrue(vtt.startswith("WEBVTT\n\n"))
 
     def test_compute_cer_normalizes_zwsp_and_punctuation(self):
         cer = compute_cer("សួស្តី\u200bអ្នកទាំងអស់គ្នា។", "សួស្តី អ្នកទាំងអស់គ្នា")

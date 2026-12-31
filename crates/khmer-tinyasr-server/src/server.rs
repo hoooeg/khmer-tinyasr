@@ -33,6 +33,7 @@ pub struct AppState {
     pub engine: Arc<KhmerEngine>,
     pub api_key: Option<String>,
     pub max_upload_bytes: usize,
+    pub max_audio_sec: Option<f64>,
     pub max_concurrent: usize,
     pub max_ws_sessions: usize,
     pub ws_idle_timeout: Duration,
@@ -48,6 +49,7 @@ pub struct ServerConfig {
     pub api_key: Option<String>,
     pub cors_origin: String,
     pub max_upload_mb: usize,
+    pub max_audio_sec: u64,
     pub max_concurrent: usize,
     pub max_ws_sessions: usize,
     pub ws_idle_timeout_sec: u64,
@@ -63,6 +65,7 @@ pub struct TranscribeQuery {
     pub mode: Option<String>,
     pub reference: Option<String>,
     pub filename: Option<String>,
+    pub detect_language: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -166,6 +169,17 @@ fn build_cors(cors_origin: &str) -> CorsLayer {
     }
 }
 
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
 async fn require_api_key(
     State(state): State<AppState>,
     req: Request,
@@ -199,7 +213,7 @@ async fn require_api_key(
     };
 
     let provided = bearer.or(x_api_key).or(query_api_key);
-    if provided == Some(expected) {
+    if provided.is_some_and(|p| constant_time_eq(p.as_bytes(), expected.as_bytes())) {
         Ok(next.run(req).await)
     } else {
         Err(api_error(
@@ -253,6 +267,7 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
         "load_ms": (state.engine.load_ms() * 10.0).round() / 10.0,
         "auth_enabled": state.api_key.is_some(),
         "max_upload_mb": state.max_upload_bytes / (1024 * 1024),
+        "max_audio_sec": state.max_audio_sec,
         "max_concurrent": state.max_concurrent,
         "max_ws_sessions": state.max_ws_sessions,
         "ws_idle_timeout_sec": state.ws_idle_timeout.as_secs(),
@@ -348,6 +363,7 @@ async fn transcribe_audio(
     let mut beam = query.beam.unwrap_or(tinyasr::DEFAULT_BEAM);
     let mut mode = parse_mode(query.mode.as_deref());
     let mut reference = query.reference;
+    let mut detect_language = query.detect_language.unwrap_or(false);
 
     if content_type.starts_with("multipart/form-data") {
         let mut multipart = match Multipart::from_request(req, &state).await {
@@ -411,6 +427,12 @@ async fn transcribe_audio(
                         }
                     }
                 }
+                "detect_language" => {
+                    if let Ok(v) = field.text().await {
+                        let t = v.trim();
+                        detect_language = t == "1" || t.eq_ignore_ascii_case("true");
+                    }
+                }
                 _ => {
                     // Ignore unknown OpenAI fields such as `model`, `temperature`, `timestamp_granularities[]`
                     let _ = field.bytes().await;
@@ -442,6 +464,8 @@ async fn transcribe_audio(
         prompt,
         hotwords,
         reference,
+        detect_language,
+        max_audio_sec: state.max_audio_sec,
     };
 
     let engine = state.engine.clone();
@@ -610,10 +634,12 @@ pub async fn run_server(engine: Arc<KhmerEngine>, cfg: ServerConfig) -> anyhow::
     let max_concurrent = cfg.max_concurrent.max(1);
     let max_ws_sessions = cfg.max_ws_sessions.max(1);
     let ws_idle_timeout = Duration::from_secs(cfg.ws_idle_timeout_sec.max(5));
+    let max_audio_sec = (cfg.max_audio_sec > 0).then_some(cfg.max_audio_sec as f64);
     let state = AppState {
         engine,
         api_key: cfg.api_key.filter(|k| !k.trim().is_empty()),
         max_upload_bytes: cfg.max_upload_mb.max(1) * 1024 * 1024,
+        max_audio_sec,
         max_concurrent,
         max_ws_sessions,
         ws_idle_timeout,
