@@ -1,0 +1,929 @@
+{
+  "info": {
+    "_postman_id": "7f3c8e52-9b4a-4e21-8c1d-5a0b3e7f9c12",
+    "name": "Khmer TinyASR v0.3 API",
+    "description": "Complete REST API test collection for Khmer TinyASR v0.3.\n\n### Quick Start\n1. Start the local server: `khmer-tinyasr serve --port 8000`\n2. Import this collection (and optionally `khmer-tinyasr.local.postman_environment.json`).\n3. For file-upload requests (`POST /v1/audio/*`), open the **Body** tab and select any local audio file (`.wav`, `.mp3`, `.ogg`, `.oga`, `.flac`, `.m4a`, `.webm`).\n4. If your server uses `--api-key`, set the `api_key` variable — the collection pre-request script automatically attaches `Authorization: Bearer <api_key>`.\n\n### Real-Time WebSocket (`WS /v1/realtime`)\nPostman Collection v2.1 JSON only stores HTTP requests. To test live streaming in Postman:\n1. Click **New → WebSocket**\n2. Connect to:\n   `ws://127.0.0.1:8000/v1/realtime?language=km&sample_rate=16000&format=pcm16`\n   *(add `&api_key=YOUR_KEY` or `Authorization: Bearer YOUR_KEY` header if auth is enabled)*\n3. Send `{\"type\": \"ping\"}` to verify `{\"type\": \"pong\"}`, send binary 16 kHz mono PCM16 frames for live transcription, and send `{\"type\": \"finish\"}` to flush and receive final `commit` + `done`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "api_key",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "language",
+      "value": "km",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const apiKey = (pm.variables.get('api_key') || '').trim();",
+          "const hasAuth = pm.request.headers.has('Authorization') || pm.request.headers.has('X-API-Key');",
+          "if (apiKey && !hasAuth) {",
+          "    pm.request.headers.add({ key: 'Authorization', value: 'Bearer ' + apiKey });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "1. System & Observability",
+      "description": "Public health, Prometheus metrics, and embedded Studio UI endpoints (no auth required).",
+      "item": [
+        {
+          "name": "Health Check",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Engine is ready with Khmer support', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.status).to.eql('ok');",
+                  "    pm.expect(data.service).to.eql('khmer-tinyasr');",
+                  "    pm.expect(data.languages).to.include('km');",
+                  "    pm.expect(data.max_concurrent).to.be.a('number');",
+                  "    pm.expect(data.max_ws_sessions).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/health",
+              "host": ["{{base_url}}"],
+              "path": ["health"]
+            },
+            "description": "Returns engine readiness, version, loaded languages, concurrency settings, and active job counts."
+          },
+          "response": []
+        },
+        {
+          "name": "Prometheus Metrics",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Prometheus exposition format returned', function () {",
+                  "    const body = pm.response.text();",
+                  "    pm.expect(body).to.include('khmer_tinyasr_transcribe_requests_total');",
+                  "    pm.expect(body).to.include('khmer_tinyasr_active_jobs');",
+                  "    pm.expect(body).to.include('khmer_tinyasr_active_ws_sessions');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/metrics",
+              "host": ["{{base_url}}"],
+              "path": ["metrics"]
+            },
+            "description": "Exposes lock-free Prometheus counters and gauges for scraping."
+          },
+          "response": []
+        },
+        {
+          "name": "Embedded Studio Web UI",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns HTML Studio page', function () {",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/html');",
+                  "    pm.expect(pm.response.text()).to.include('Khmer TinyASR');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/ui",
+              "host": ["{{base_url}}"],
+              "path": ["ui"]
+            },
+            "description": "Returns the built-in Khmer TinyASR Studio HTML page (also mounted at `/`)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Models",
+      "description": "OpenAI-compatible model discovery endpoint.",
+      "item": [
+        {
+          "name": "List Models",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Contains khmer-tinyasr-v1, en-km, and whisper-1', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.object).to.eql('list');",
+                  "    const ids = data.data.map(m => m.id);",
+                  "    pm.expect(ids).to.include('khmer-tinyasr-v1');",
+                  "    pm.expect(ids).to.include('en-km');",
+                  "    pm.expect(ids).to.include('whisper-1');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/models",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "models"]
+            },
+            "description": "Lists available model IDs including OpenAI-compatible `whisper-1` alias."
+          },
+          "response": []
+        },
+        {
+          "name": "List Models (X-API-Key Header)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "type": "text",
+                "description": "Alternative auth header to Authorization: Bearer"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/models",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "models"]
+            },
+            "description": "Tests authenticating via the `X-API-Key` header instead of `Authorization: Bearer`."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Transcription (Multipart Form-Data)",
+      "description": "OpenAI Whisper-compatible `POST /v1/audio/transcriptions` requests. Select any local `.wav`, `.mp3`, `.ogg`, `.oga`, `.flac`, `.m4a`, or `.webm` file in the `file` field.",
+      "item": [
+        {
+          "name": "Transcribe Khmer (JSON)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Response contains text field', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data).to.have.property('text');",
+                  "    pm.expect(data.text).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Select a Khmer audio file (.wav, .mp3, .ogg, .flac, .m4a)"
+                },
+                {
+                  "key": "model",
+                  "value": "khmer-tinyasr-v1",
+                  "type": "text",
+                  "description": "Optional OpenAI compatibility field"
+                },
+                {
+                  "key": "language",
+                  "value": "{{language}}",
+                  "type": "text",
+                  "description": "km, en, or auto"
+                },
+                {
+                  "key": "response_format",
+                  "value": "json",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/transcriptions",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "transcriptions"]
+            },
+            "description": "Minimal OpenAI-compatible transcription returning `{ \"text\": \"...\" }`."
+          },
+          "response": []
+        },
+        {
+          "name": "Transcribe Khmer (Verbose JSON + Timestamps + Biasing)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Verbose JSON includes words, units, and metrics', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.task).to.eql('transcribe');",
+                  "    pm.expect(data.language).to.be.a('string');",
+                  "    pm.expect(data.duration).to.be.a('number');",
+                  "    pm.expect(data.text).to.be.a('string');",
+                  "    pm.expect(data.words).to.be.an('array');",
+                  "    pm.expect(data.units).to.be.an('array');",
+                  "    pm.expect(data.metrics.realtime_factor).to.be.a('number');",
+                  "    pm.expect(data.metrics.speed_x_realtime).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "Select a Khmer audio file"
+                },
+                {
+                  "key": "language",
+                  "value": "{{language}}",
+                  "type": "text"
+                },
+                {
+                  "key": "response_format",
+                  "value": "verbose_json",
+                  "type": "text"
+                },
+                {
+                  "key": "beam",
+                  "value": "4",
+                  "type": "text",
+                  "description": "Beam width 1-8 (4 = best accuracy, 1 = fastest)"
+                },
+                {
+                  "key": "mode",
+                  "value": "file",
+                  "type": "text",
+                  "description": "file (full-context) or streaming"
+                },
+                {
+                  "key": "detect_language",
+                  "value": "false",
+                  "type": "text",
+                  "description": "Set true to also run tinylid when language is explicit"
+                },
+                {
+                  "key": "prompt",
+                  "value": "សួស្តីអ្នកទាំងអស់គ្នា",
+                  "type": "text",
+                  "disabled": true,
+                  "description": "Enable to apply BPE shallow-fusion context biasing"
+                },
+                {
+                  "key": "hotwords",
+                  "value": "ភ្នំពេញ,សៀមរាប",
+                  "type": "text",
+                  "disabled": true,
+                  "description": "Enable to boost comma-separated or JSON array phrases"
+                },
+                {
+                  "key": "reference",
+                  "value": "",
+                  "type": "text",
+                  "disabled": true,
+                  "description": "Enable and paste expected Khmer text to compute CER"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/transcriptions",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "transcriptions"]
+            },
+            "description": "Full Khmer TinyASR response with word timestamps, `units` (`join` flags), latency/RTF metrics, and optional prompt/hotwords biasing or CER scoring."
+          },
+          "response": []
+        },
+        {
+          "name": "Transcribe Khmer (Plain Text)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns text/plain body', function () {",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/plain');",
+                  "    pm.expect(pm.response.text().trim().length).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "language",
+                  "value": "{{language}}",
+                  "type": "text"
+                },
+                {
+                  "key": "response_format",
+                  "value": "text",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/transcriptions",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "transcriptions"]
+            },
+            "description": "Returns the raw UTF-8 Khmer transcript as `text/plain`."
+          },
+          "response": []
+        },
+        {
+          "name": "Generate Khmer Subtitles (SRT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns valid SubRip SRT output', function () {",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/x-subrip');",
+                  "    pm.expect(pm.response.text()).to.include('-->');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "language",
+                  "value": "{{language}}",
+                  "type": "text"
+                },
+                {
+                  "key": "response_format",
+                  "value": "srt",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/transcriptions",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "transcriptions"]
+            },
+            "description": "Generates Khmer-aware SubRip (`.srt`) subtitles with clause-boundary wrapping."
+          },
+          "response": []
+        },
+        {
+          "name": "Generate Khmer Subtitles (WebVTT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns valid WebVTT output', function () {",
+                  "    pm.expect(pm.response.headers.get('Content-Type')).to.include('text/vtt');",
+                  "    pm.expect(pm.response.text()).to.include('WEBVTT');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "language",
+                  "value": "{{language}}",
+                  "type": "text"
+                },
+                {
+                  "key": "response_format",
+                  "value": "vtt",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/transcriptions",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "transcriptions"]
+            },
+            "description": "Generates Khmer-aware WebVTT (`.vtt`) subtitles for HTML5 `<track>` elements."
+          },
+          "response": []
+        },
+        {
+          "name": "Transcribe Auto Language (km / en via tinylid)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Auto-detects language and transcribes', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(['km', 'en']).to.include(data.language);",
+                  "    pm.expect(data.language_detection).to.not.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "language",
+                  "value": "auto",
+                  "type": "text"
+                },
+                {
+                  "key": "response_format",
+                  "value": "verbose_json",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/transcriptions",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "transcriptions"]
+            },
+            "description": "Automatically detects Khmer vs English using `tinylid` before decoding."
+          },
+          "response": []
+        },
+        {
+          "name": "Transcribe (Streaming Simulation Mode)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Mode is streaming', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.mode).to.eql('streaming');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "language",
+                  "value": "{{language}}",
+                  "type": "text"
+                },
+                {
+                  "key": "mode",
+                  "value": "streaming",
+                  "type": "text"
+                },
+                {
+                  "key": "response_format",
+                  "value": "verbose_json",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/transcriptions",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "transcriptions"]
+            },
+            "description": "Runs the audio through the simulated live-streaming Zipformer session instead of single-pass file mode."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Transcription (Raw Binary Upload)",
+      "description": "Send raw audio bytes directly in the request body with options in query parameters — ideal for lightweight clients and webhooks without multipart encoding.",
+      "item": [
+        {
+          "name": "Transcribe Raw Binary Audio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns verbose_json transcript', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.text).to.be.a('string');",
+                  "    pm.expect(data.metrics.speed_x_realtime).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": ""
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/transcriptions?language={{language}}&response_format=verbose_json&beam=4&filename=audio.wav",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "transcriptions"],
+              "query": [
+                {
+                  "key": "language",
+                  "value": "{{language}}"
+                },
+                {
+                  "key": "response_format",
+                  "value": "verbose_json"
+                },
+                {
+                  "key": "beam",
+                  "value": "4"
+                },
+                {
+                  "key": "filename",
+                  "value": "audio.wav",
+                  "description": "Format hint (e.g. audio.wav, voice.ogg, clip.mp3)"
+                },
+                {
+                  "key": "mode",
+                  "value": "file",
+                  "disabled": true
+                },
+                {
+                  "key": "prompt",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "hotwords",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "detect_language",
+                  "value": "true",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Select a binary audio file in the **Body → binary** tab and update `filename` query param if needed (e.g. `voice.ogg`, `clip.mp3`)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Language Detection",
+      "description": "Detect spoken Khmer (`km`) vs English (`en`) via `tinylid` + Silero VAD.",
+      "item": [
+        {
+          "name": "Detect Language (Multipart)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns detected language and probability', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data).to.have.property('detected');",
+                  "    pm.expect(data).to.have.property('probability');",
+                  "    pm.expect(data.candidates).to.include('km');",
+                  "    pm.expect(data.duration).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/detect-language",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "detect-language"]
+            },
+            "description": "Detects spoken language from a multipart audio upload."
+          },
+          "response": []
+        },
+        {
+          "name": "Detect Language (Raw Binary)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns detected language', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.candidates).to.include('km');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": ""
+              }
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/detect-language?filename=audio.wav",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "detect-language"],
+              "query": [
+                {
+                  "key": "filename",
+                  "value": "audio.wav"
+                }
+              ]
+            },
+            "description": "Detects spoken language from raw binary audio bytes."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Validation & Error Checks",
+      "description": "Negative tests verifying structured OpenAI-style error responses (no file attachment needed).",
+      "item": [
+        {
+          "name": "Missing Audio Payload (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Returns missing_file error code', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.error.code).to.eql('missing_file');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": ""
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/transcriptions",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "transcriptions"]
+            },
+            "description": "Verifies that empty uploads return HTTP 400 with `error.code = \"missing_file\"`."
+          },
+          "response": []
+        },
+        {
+          "name": "Invalid Audio Bytes (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 400', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "pm.test('Returns bad_request error code', function () {",
+                  "    const data = pm.response.json();",
+                  "    pm.expect(data.error.code).to.eql('bad_request');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/octet-stream",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "not-valid-audio-data"
+            },
+            "url": {
+              "raw": "{{base_url}}/v1/audio/transcriptions?filename=broken.wav",
+              "host": ["{{base_url}}"],
+              "path": ["v1", "audio", "transcriptions"],
+              "query": [
+                {
+                  "key": "filename",
+                  "value": "broken.wav"
+                }
+              ]
+            },
+            "description": "Verifies that corrupt or non-audio payloads return HTTP 400 (`bad_request`)."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
