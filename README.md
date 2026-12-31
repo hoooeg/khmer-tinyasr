@@ -2,9 +2,12 @@
 
 [![CI](https://github.com/hoooeg/khmer-tinyasr/actions/workflows/ci.yml/badge.svg)](https://github.com/hoooeg/khmer-tinyasr/actions/workflows/ci.yml)
 [![Release](https://github.com/hoooeg/khmer-tinyasr/actions/workflows/release.yml/badge.svg)](https://github.com/hoooeg/khmer-tinyasr/releases)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Try%20in%20Browser-f97316.svg)](https://khmer-tinyasr.agz-btq.workers.dev/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
 **Open-source, CPU-only Khmer speech-to-text server, real-time WebSocket engine, subtitle generator, and CLI** powered by [`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr) (`en-km.tzf`, INT4 Zipformer).
+
+> **Try it live in your browser (100% offline WASM — no install needed):** [khmer-tinyasr.agz-btq.workers.dev](https://khmer-tinyasr.agz-btq.workers.dev/)
 
 Drop-in compatible with OpenAI Whisper SDKs — zero GPU required, ~30 MiB model download, **60–70× realtime** on standard desktop CPUs, with **live WebSocket streaming**, **`.srt`/`.vtt` Khmer subtitle export**, **`km`/`en` language detection (`tinylid`)**, **batch CER benchmarking (`eval`)**, and an **embedded Web Studio (`/ui`)**.
 

@@ -1,13 +1,29 @@
 /**
- * Persistent IndexedDB model cache and streaming fetch + gunzip helper.
+ * Persistent IndexedDB model cache and streaming fetch + gunzip helper
+ * with same-origin Cloudflare Worker proxy + automatic CDN fallback mirrors.
  */
 
 export const UPSTREAM_REV = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84";
 
+const isHttpOrigin =
+  typeof window !== "undefined" &&
+  (window.location.protocol === "https:" || window.location.protocol === "http:");
+
 export const DEFAULT_URLS = {
-  wasm: `https://cdn.jsdelivr.net/gh/dkaraush/tinyasr@${UPSTREAM_REV}/web/tinyasr.wasm`,
-  model: "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/en-km.tzf.gz",
-  vad: "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/silero_vad.onnx.gz",
+  wasm: [
+    ...(isHttpOrigin ? ["/models/tinyasr.wasm"] : []),
+    `https://cdn.jsdelivr.net/gh/dkaraush/tinyasr@${UPSTREAM_REV}/web/tinyasr.wasm`,
+    `https://raw.githubusercontent.com/dkaraush/tinyasr/${UPSTREAM_REV}/web/tinyasr.wasm`,
+  ],
+  model: [
+    ...(isHttpOrigin ? ["/models/en-km.tzf.gz"] : []),
+    "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/en-km.tzf.gz",
+  ],
+  vad: [
+    ...(isHttpOrigin ? ["/models/silero_vad.onnx.gz"] : []),
+    "https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models/silero_vad.onnx.gz",
+    `https://raw.githubusercontent.com/dkaraush/tinyasr/${UPSTREAM_REV}/models/silero_vad.onnx`,
+  ],
 };
 
 const DB_NAME = "khmer-tinyasr-wasm-cache";
@@ -77,25 +93,17 @@ export async function gunzipIfNeeded(buf) {
   return new Response(stream).arrayBuffer();
 }
 
-export async function fetchCachedArtifact(url, opts = {}) {
-  const stage = opts.stage || url;
-  const unpackGzip = opts.unpackGzip !== false;
-  const cacheKey = `${unpackGzip ? "unpacked" : "raw"}::${url}`;
-
-  const hit = await cacheGet(cacheKey);
-  if (hit && hit.byteLength > 0) {
-    opts.onProgress?.({ stage, loaded: hit.byteLength, total: hit.byteLength, pct: 100, cached: true });
-    return { buffer: hit, cached: true };
-  }
-
+async function fetchOne(url, stage, onProgress) {
   const res = await fetch(url);
   if (!res.ok) {
-    throw new Error(`Failed to fetch ${stage} (${res.status} ${res.statusText}): ${url}`);
+    throw new Error(`HTTP ${res.status} ${res.statusText}`);
+  }
+  const ct = (res.headers.get("content-type") || "").toLowerCase();
+  if (ct.includes("text/html")) {
+    throw new Error(`unexpected HTML response (${ct})`);
   }
 
   const total = Number(res.headers.get("content-length") || 0);
-  let rawBuf;
-
   if (res.body && typeof res.body.getReader === "function") {
     const reader = res.body.getReader();
     const chunks = [];
@@ -106,7 +114,7 @@ export async function fetchCachedArtifact(url, opts = {}) {
       chunks.push(value);
       loaded += value.byteLength;
       const pct = total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : 0;
-      opts.onProgress?.({ stage, loaded, total, pct, cached: false });
+      onProgress?.({ stage, loaded, total, pct, cached: false });
     }
     const merged = new Uint8Array(loaded);
     let off = 0;
@@ -114,13 +122,38 @@ export async function fetchCachedArtifact(url, opts = {}) {
       merged.set(c, off);
       off += c.byteLength;
     }
-    rawBuf = merged.buffer;
-  } else {
-    rawBuf = await res.arrayBuffer();
+    return merged.buffer;
+  }
+  return res.arrayBuffer();
+}
+
+export async function fetchCachedArtifact(urlOrUrls, opts = {}) {
+  const urls = Array.isArray(urlOrUrls) ? urlOrUrls : [urlOrUrls];
+  const stage = opts.stage || urls[0];
+  const unpackGzip = opts.unpackGzip !== false;
+  const cacheKey = `${unpackGzip ? "unpacked" : "raw"}::${stage}::${UPSTREAM_REV}`;
+
+  const hit = await cacheGet(cacheKey);
+  if (hit && hit.byteLength > 0) {
+    opts.onProgress?.({ stage, loaded: hit.byteLength, total: hit.byteLength, pct: 100, cached: true });
+    return { buffer: hit, cached: true };
   }
 
-  const finalBuf = unpackGzip ? await gunzipIfNeeded(rawBuf) : rawBuf;
-  await cacheSet(cacheKey, finalBuf);
-  opts.onProgress?.({ stage, loaded: finalBuf.byteLength, total: finalBuf.byteLength, pct: 100, cached: false });
-  return { buffer: finalBuf, cached: false };
+  const errors = [];
+  for (const url of urls) {
+    try {
+      const rawBuf = await fetchOne(url, stage, opts.onProgress);
+      if (!rawBuf || rawBuf.byteLength === 0) {
+        throw new Error("empty response");
+      }
+      const finalBuf = unpackGzip ? await gunzipIfNeeded(rawBuf) : rawBuf;
+      await cacheSet(cacheKey, finalBuf);
+      opts.onProgress?.({ stage, loaded: finalBuf.byteLength, total: finalBuf.byteLength, pct: 100, cached: false });
+      return { buffer: finalBuf, cached: false };
+    } catch (err) {
+      errors.push(`${url} (${err?.message || err})`);
+    }
+  }
+
+  throw new Error(`Could not download ${stage}: ${errors.join(" | ")}`);
 }
