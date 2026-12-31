@@ -1,0 +1,1314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khmer TinyASR — Free Offline Khmer Speech-to-Text</title>
+<meta name="description" content="Open-source offline Khmer speech-to-text running 100% locally in your browser via WebAssembly. Live microphone dictation, file upload, and Khmer SRT/VTT subtitle export.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #fffdf8;
+    --surface: #ffffff;
+    --peach: #fff4e6;
+    --cream: #fff8ee;
+    --ink: #18181b;
+    --ink-muted: #52525b;
+    --ink-faint: #71717a;
+    --orange: #fca847;
+    --orange-hover: #fb923c;
+    --orange-dark: #c2410c;
+    --orange-soft: #ffedd5;
+    --green: #15803d;
+    --green-bg: #dcfce7;
+    --red: #ff6b6b;
+    --red-hover: #ef4444;
+    --red-bg: #fee2e2;
+    --amber-bg: #fef3c7;
+    --amber-ink: #92400e;
+    --border: 2px solid var(--ink);
+    --shadow-lg: 5px 5px 0 0 var(--ink);
+    --shadow-md: 3px 3px 0 0 var(--ink);
+    --shadow-sm: 2px 2px 0 0 var(--ink);
+    --radius: 12px;
+    --radius-sm: 8px;
+    --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-ui: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-km: "Noto Sans Khmer", "Plus Jakarta Sans", "Khmer OS Battambang", "Leelawadee UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .topbar {
+    background: var(--bg);
+    border-bottom: var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .topbar-inner {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--ink);
+  }
+  .logo-box {
+    width: 36px; height: 36px;
+    border-radius: 8px;
+    background: var(--orange);
+    border: var(--border);
+    box-shadow: var(--shadow-sm);
+    display: grid;
+    place-items: center;
+    font-family: var(--font-km);
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .wordmark {
+    font-family: var(--font-display);
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+  .wordmark span { color: #ea580c; }
+
+  .nav-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--green-bg);
+    border: var(--border);
+    box-shadow: var(--shadow-sm);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .badge .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: #16a34a;
+    border: 1.5px solid var(--ink);
+  }
+  .nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: var(--border);
+    box-shadow: var(--shadow-sm);
+    color: var(--ink);
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 600;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s ease;
+  }
+  .nav-link:hover {
+    background: var(--cream);
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 0 var(--ink);
+  }
+
+  .app {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 32px 20px 72px;
+  }
+
+  .hero {
+    text-align: center;
+    max-width: 700px;
+    margin: 0 auto 28px;
+  }
+  .hero h1 {
+    margin: 0 0 12px;
+    font-family: var(--font-display);
+    font-size: clamp(30px, 4.8vw, 44px);
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.12;
+    color: var(--ink);
+  }
+  .hero h1 .accent-mark {
+    background: var(--orange);
+    padding: 0 8px 2px;
+    border-radius: 6px;
+    border: var(--border);
+    box-shadow: 3px 3px 0 0 var(--ink);
+    display: inline-block;
+  }
+  .subtitle {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+
+  .card {
+    background: var(--surface);
+    border: var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    padding: 22px 24px;
+    margin-bottom: 24px;
+    min-width: 0;
+  }
+  .card-peach { background: var(--peach); }
+
+  .tabs {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .tab {
+    background: var(--surface);
+    border: var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-sm);
+    color: var(--ink);
+    font: 700 13.5px var(--font-display);
+    padding: 8px 16px;
+    cursor: pointer;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s ease;
+  }
+  .tab:hover {
+    background: var(--cream);
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 0 var(--ink);
+  }
+  .tab.active {
+    background: var(--orange);
+    color: var(--ink);
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 0 var(--ink);
+  }
+  .pane { display: none; }
+  .pane.active { display: block; }
+
+  .stage-box {
+    background: var(--surface);
+    border: var(--border);
+    border-radius: var(--radius-sm);
+    padding: 18px;
+  }
+
+  .mic-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .mic-controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border-radius: var(--radius-sm);
+    border: var(--border);
+    box-shadow: var(--shadow-md);
+    background: var(--surface);
+    color: var(--ink);
+    font: 700 14px var(--font-display);
+    cursor: pointer;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s ease;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--cream);
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 0 var(--ink);
+  }
+  .btn:active:not(:disabled) {
+    transform: translate(3px, 3px);
+    box-shadow: 0 0 0 0 var(--ink);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  .btn-primary { background: var(--orange); color: var(--ink); }
+  .btn-primary:hover:not(:disabled) { background: var(--orange-hover); }
+
+  .btn-sm {
+    padding: 6px 12px;
+    font-size: 12.5px;
+    border-radius: 7px;
+    box-shadow: var(--shadow-sm);
+  }
+  .btn-sm:hover:not(:disabled) {
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 0 var(--ink);
+  }
+
+  .btn-record {
+    background: var(--orange);
+    color: var(--ink);
+    padding: 12px 24px;
+    font-size: 15px;
+    box-shadow: 4px 4px 0 0 var(--ink);
+  }
+  .btn-record:hover:not(:disabled) { background: var(--orange-hover); }
+  .btn-record.recording {
+    background: var(--red);
+    color: #ffffff;
+    animation: rec-pulse 1.2s infinite;
+  }
+  .btn-record.recording:hover:not(:disabled) { background: var(--red-hover); }
+  @keyframes rec-pulse {
+    0% { box-shadow: 4px 4px 0 0 var(--ink), 0 0 0 0 rgba(239, 68, 68, 0.55); }
+    70% { box-shadow: 4px 4px 0 0 var(--ink), 0 0 0 12px rgba(239, 68, 68, 0); }
+    100% { box-shadow: 4px 4px 0 0 var(--ink), 0 0 0 0 rgba(239, 68, 68, 0); }
+  }
+
+  .rec-timer {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--cream);
+    border: var(--border);
+    border-radius: var(--radius-sm);
+    padding: 9px 12px;
+    min-width: 84px;
+    text-align: center;
+  }
+
+  canvas#wave {
+    width: 100%;
+    max-width: 720px;
+    height: 76px;
+    background: var(--bg);
+    border: var(--border);
+    border-radius: var(--radius-sm);
+  }
+
+  .mic-hint {
+    font-size: 12.5px;
+    color: var(--ink-muted);
+    text-align: center;
+  }
+  .mic-hint code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--peach);
+    border: 1px solid var(--ink);
+    border-radius: 4px;
+    padding: 1px 5px;
+    color: var(--ink);
+  }
+
+  .dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    border: 2.5px dashed var(--ink);
+    border-radius: var(--radius-sm);
+    padding: 36px 20px;
+    text-align: center;
+    cursor: pointer;
+    background: var(--surface);
+    transition: background 0.12s ease;
+  }
+  .dropzone:hover, .dropzone.dragover { background: var(--orange-soft); }
+  .dropzone input { display: none; }
+  .dropzone-title { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--ink); }
+  .dropzone-sub { font-size: 13px; color: var(--ink-muted); }
+  .format-pills { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+  .format-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--cream);
+    border: 1.5px solid var(--ink);
+    color: var(--ink);
+  }
+
+  .divider {
+    height: 2px;
+    background: var(--ink);
+    margin: 20px 0 16px;
+    opacity: 0.14;
+  }
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+    align-items: end;
+  }
+  .field { min-width: 0; }
+  .field label {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+    margin-bottom: 6px;
+  }
+
+  /* Custom neo-brutalist dropdown */
+  .neo-select { position: relative; width: 100%; }
+  .neo-select select { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+  .neo-select-trigger {
+    width: 100%;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 12px 0 13px;
+    background: var(--surface);
+    color: var(--ink);
+    border: var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-sm);
+    font: 600 13.5px/1 var(--font-ui);
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease;
+  }
+  .neo-select-trigger:hover, .neo-select.open .neo-select-trigger {
+    background: var(--cream);
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 0 var(--ink);
+  }
+  .neo-select-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.3;
+    font-family: var(--font-ui), var(--font-km);
+  }
+  .neo-select-chevron { flex-shrink: 0; width: 16px; height: 16px; transition: transform 0.15s ease; }
+  .neo-select.open .neo-select-chevron { transform: rotate(180deg); }
+  .neo-select-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0; right: 0;
+    z-index: 40;
+    background: var(--surface);
+    border: var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: 4px 4px 0 0 var(--ink);
+    padding: 5px;
+    display: none;
+  }
+  .neo-select.open .neo-select-menu { display: flex; flex-direction: column; gap: 3px; }
+  .neo-select-option {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1.5px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    font: 600 13px/1.35 var(--font-ui), var(--font-km);
+    text-align: left;
+    cursor: pointer;
+  }
+  .neo-select-option:hover { background: var(--peach); }
+  .neo-select-option.selected { background: var(--orange); border-color: var(--ink); }
+  .neo-select-check { flex-shrink: 0; font-size: 12px; font-weight: 800; opacity: 0; }
+  .neo-select-option.selected .neo-select-check { opacity: 1; }
+
+  .cache-actions {
+    display: flex;
+    gap: 8px;
+    height: 42px;
+  }
+  .cache-actions .btn { height: 42px; flex: 1; font-size: 13px; }
+
+  /* Progress & Status */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--cream);
+    border: var(--border);
+    margin-bottom: 14px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .status-bar.error { background: var(--red-bg); color: #991b1b; }
+  .status-bar.busy { background: var(--amber-bg); color: var(--amber-ink); }
+
+  .progress-wrap {
+    display: none;
+    height: 12px;
+    background: var(--cream);
+    border: var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .progress-wrap.show { display: block; }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--orange);
+    transition: width 0.15s ease;
+  }
+
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2.5px solid rgba(24, 24, 27, 0.25);
+    border-top-color: var(--ink);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  audio#player {
+    width: 100%;
+    margin-bottom: 16px;
+    border-radius: var(--radius-sm);
+    border: var(--border);
+    background: var(--cream);
+    height: 44px;
+  }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .metric {
+    background: var(--cream);
+    border: var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-md);
+    padding: 10px 13px;
+    min-width: 0;
+  }
+  .metric-label {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-muted);
+    margin-bottom: 4px;
+  }
+  .metric-value { font-family: var(--font-mono); font-size: 16px; font-weight: 600; color: var(--ink); }
+  .metric-value.good { color: var(--green); }
+
+  .transcript-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .transcript-head h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink);
+  }
+  .transcript-sub {
+    font-family: var(--font-ui);
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--ink-faint);
+    font-size: 12px;
+  }
+  .transcript-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .transcript-box {
+    background: var(--bg);
+    border: var(--border);
+    border-radius: var(--radius-sm);
+    padding: 20px 22px;
+    min-height: 120px;
+    font-family: var(--font-km);
+    font-size: 21px;
+    font-weight: 500;
+    line-height: 2.1;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .transcript-empty { font-family: var(--font-ui); font-size: 14px; font-weight: 400; color: var(--ink-faint); line-height: 1.5; }
+
+  .w { cursor: pointer; border-radius: 4px; padding: 1px 2px; transition: background 0.1s; }
+  .w:hover { background: var(--orange-soft); }
+  .w.active { background: var(--orange); color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
+  .live-open { color: var(--orange-dark); }
+  .live-tail { color: var(--ink-faint); }
+
+  .units-panel {
+    margin-top: 16px;
+    border-top: 2px dashed rgba(24, 24, 27, 0.25);
+    padding-top: 14px;
+    display: none;
+  }
+  .units-panel.open { display: block; }
+  .units-grid { display: flex; flex-wrap: wrap; gap: 7px; max-height: 240px; overflow-y: auto; padding: 2px; }
+  .unit-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 7px;
+    background: var(--cream);
+    border: 1.5px solid var(--ink);
+    box-shadow: 2px 2px 0 0 var(--ink);
+    cursor: pointer;
+  }
+  .unit-chip:hover, .unit-chip.active { background: var(--orange); transform: translate(1px, 1px); }
+  .unit-text { font-family: var(--font-km); font-size: 15px; color: var(--ink); }
+  .unit-time { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); }
+
+  pre.code-box {
+    background: #18181b;
+    border: var(--border);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    overflow-x: auto;
+    font: 12.5px/1.6 var(--font-mono);
+    color: #fef3c7;
+    margin: 10px 0 0;
+  }
+
+  footer {
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--ink-muted);
+    margin-top: 12px;
+  }
+  footer a {
+    color: var(--ink);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--orange);
+  }
+
+  @media (max-width: 600px) {
+    .card { padding: 16px; box-shadow: 4px 4px 0 0 var(--ink); }
+    .transcript-box { font-size: 19px; padding: 14px 16px; }
+  }
+</style>
+</head>
+<body>
+<nav class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <div class="logo-box">ខ្មែរ</div>
+      <div class="wordmark">Khmer<span>TinyASR</span></div>
+    </a>
+    <div class="nav-right">
+      <div class="badge" id="engineBadge"><span class="dot"></span> 100% Browser WASM</div>
+      <a class="nav-link" href="https://github.com/hoooeg/khmer-tinyasr" target="_blank" rel="noopener">GitHub</a>
+      <a class="nav-link" href="https://github.com/hoooeg/khmer-tinyasr/releases" target="_blank" rel="noopener">Releases</a>
+    </div>
+  </div>
+</nav>
+
+<div class="app">
+  <section class="hero">
+    <h1>Offline Speech-to-Text for <span class="accent-mark">Khmer</span></h1>
+    <p class="subtitle">
+      Runs 100% locally in your browser with WebAssembly — your audio never leaves your device. Live dictation, file transcription, and Khmer SRT/VTT subtitles.
+    </p>
+  </section>
+
+  <section class="card card-peach">
+    <div class="tabs">
+      <button class="tab active" data-tab="mic">Microphone</button>
+      <button class="tab" data-tab="upload">Upload Audio File</button>
+      <button class="tab" data-tab="api">Self-Host &amp; SDKs</button>
+    </div>
+
+    <div class="pane active" id="pane-mic">
+      <div class="stage-box">
+        <div class="mic-box">
+          <canvas id="wave" width="720" height="76"></canvas>
+          <div class="mic-controls">
+            <button class="btn btn-record" id="recBtn">● Start Offline Dictation</button>
+            <span class="rec-timer" id="recTimer">00:00.0</span>
+          </div>
+          <div class="mic-hint">
+            Runs <code>tinyasr.wasm</code> + <code>en-km.tzf</code> directly in a Web Worker. Downloads ~32 MB once and caches offline in IndexedDB.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-upload">
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept="audio/*,video/*,.wav,.mp3,.ogg,.oga,.opus,.flac,.m4a,.webm">
+        <div class="dropzone-title">Drop an audio or video file here, or click to browse</div>
+        <div class="dropzone-sub">Decoded &amp; transcribed privately inside your browser — zero server upload</div>
+        <div class="format-pills">
+          <span class="format-pill">WAV</span>
+          <span class="format-pill">MP3</span>
+          <span class="format-pill">OGG</span>
+          <span class="format-pill">FLAC</span>
+          <span class="format-pill">M4A</span>
+          <span class="format-pill">WebM</span>
+        </div>
+      </label>
+    </div>
+
+    <div class="pane" id="pane-api">
+      <div class="stage-box">
+        <div style="font-size: 13px; font-weight: 600; color: var(--ink);">Need OpenAI-compatible REST API, live WebSocket server, or 70× RT multi-core speed?</div>
+        <pre class="code-box"># Run with Docker (OpenAI Whisper-compatible REST + WS /v1/realtime)
+docker run -p 8000:8000 -v khmer-models:/models ghcr.io/hoooeg/khmer-tinyasr:latest
+
+# Transcribe Khmer audio to SRT subtitles
+curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
+  -F "file=@khmer.wav" \
+  -F "language=km" \
+  -F "response_format=srt" > khmer.srt
+
+# Or embed this offline component on any website:
+# &lt;khmer-tinyasr lang="km" theme="light"&gt;&lt;/khmer-tinyasr&gt;</pre>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="controls-grid">
+      <div class="field">
+        <label for="langSelect">Language</label>
+        <select id="langSelect">
+          <option value="km" selected>km — Khmer (ខ្មែរ)</option>
+          <option value="en">en — English</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="beamSelect">Beam Width</label>
+        <select id="beamSelect">
+          <option value="1" selected>Beam 1 (Fastest in Browser)</option>
+          <option value="4">Beam 4 (Higher Accuracy)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Offline Model Cache</label>
+        <div class="cache-actions">
+          <button class="btn" id="preloadBtn" type="button">Preload Model</button>
+          <button class="btn" id="clearCacheBtn" type="button">Clear Cache</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="status-bar" id="statusBar">
+      <span id="statusText">Click Start Offline Dictation or upload an audio file (downloads ~32 MB Khmer model once).</span>
+      <span id="sourceLabel" style="font-family: var(--font-mono); font-size: 12px; font-weight: 600;">wasm</span>
+    </div>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+
+    <audio id="player" controls style="display: none;"></audio>
+
+    <div class="metrics" id="metricsRow" style="display: none;">
+      <div class="metric"><div class="metric-label">Audio Duration</div><div class="metric-value" id="mDur">—</div></div>
+      <div class="metric"><div class="metric-label">Inference Time</div><div class="metric-value" id="mTime">—</div></div>
+      <div class="metric"><div class="metric-label">Speed</div><div class="metric-value good" id="mSpeed">—</div></div>
+      <div class="metric"><div class="metric-label">Runtime</div><div class="metric-value" id="mRuntime">WASM</div></div>
+    </div>
+
+    <div class="transcript-head">
+      <h2>Transcript <span class="transcript-sub">(click any Khmer syllable to seek)</span></h2>
+      <div class="transcript-actions">
+        <button class="btn btn-sm" id="srtBtn" disabled>Download .srt</button>
+        <button class="btn btn-sm" id="vttBtn" disabled>Download .vtt</button>
+        <button class="btn btn-sm" id="toggleUnitsBtn" disabled>Timestamps (0)</button>
+        <button class="btn btn-sm" id="toggleJsonBtn" disabled>Raw JSON</button>
+        <button class="btn btn-sm btn-primary" id="copyBtn" disabled>Copy Text</button>
+      </div>
+    </div>
+
+    <div class="transcript-box" id="transcriptBox">
+      <span class="transcript-empty">Your Khmer transcript will appear here — processed 100% locally in your browser…</span>
+    </div>
+
+    <div class="units-panel" id="unitsPanel">
+      <div class="units-grid" id="unitsGrid"></div>
+    </div>
+
+    <div class="units-panel" id="jsonPanel">
+      <pre class="code-box" id="jsonBox"></pre>
+    </div>
+  </section>
+
+  <footer>
+    Khmer TinyASR · Open-source (Apache-2.0) · Powered by <a href="https://github.com/dkaraush/tinyasr" target="_blank" rel="noopener">tinyasr</a>
+  </footer>
+</div>
+
+<script type="module">
+import { clearModelCache } from "./wasm/cache.js";
+import { KhmerWasmEngine, formatKhmerWords, formatSrt, formatVtt } from "./wasm/engine.js";
+
+const $ = (id) => document.getElementById(id);
+const engine = new KhmerWasmEngine();
+
+let currentUnits = [];
+let currentTranscript = "";
+let currentAudioUrl = null;
+let isRecording = false;
+let audioCtx = null, recStream = null, recNode = null, recSource = null, analyser = null;
+let recChunks16k = [], recStartTs = 0, recTimerId = null, waveRaf = null;
+let liveCommitted = [], liveOpen = [], liveTail = [];
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// Custom neo-brutalist dropdowns
+function initNeoSelects() {
+  const wraps = [];
+  document.querySelectorAll(".field select").forEach((sel) => {
+    const wrap = document.createElement("div");
+    wrap.className = "neo-select";
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(sel);
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "neo-select-trigger";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
+
+    const labelSpan = document.createElement("span");
+    labelSpan.className = "neo-select-label";
+
+    const chevron = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    chevron.setAttribute("viewBox", "0 0 20 20");
+    chevron.setAttribute("fill", "none");
+    chevron.setAttribute("class", "neo-select-chevron");
+    chevron.innerHTML = `<path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+    trigger.appendChild(labelSpan);
+    trigger.appendChild(chevron);
+
+    const menu = document.createElement("div");
+    menu.className = "neo-select-menu";
+    menu.setAttribute("role", "listbox");
+
+    const sync = () => {
+      const opt = sel.options[sel.selectedIndex];
+      labelSpan.textContent = opt ? opt.textContent : "";
+      menu.querySelectorAll(".neo-select-option").forEach((btn, idx) => {
+        btn.classList.toggle("selected", idx === sel.selectedIndex);
+      });
+    };
+
+    Array.from(sel.options).forEach((opt, idx) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "neo-select-option";
+      item.setAttribute("role", "option");
+      item.innerHTML = `<span>${escapeHtml(opt.textContent)}</span><span class="neo-select-check">✓</span>`;
+      item.addEventListener("click", () => {
+        sel.selectedIndex = idx;
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+        sync();
+        wrap.classList.remove("open");
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.focus();
+      });
+      menu.appendChild(item);
+    });
+
+    trigger.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = !wrap.classList.contains("open");
+      wraps.forEach((w) => {
+        w.classList.remove("open");
+        w.querySelector(".neo-select-trigger").setAttribute("aria-expanded", "false");
+      });
+      if (willOpen) {
+        wrap.classList.add("open");
+        trigger.setAttribute("aria-expanded", "true");
+      }
+    });
+
+    trigger.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const dir = e.key === "ArrowDown" ? 1 : -1;
+        sel.selectedIndex = (sel.selectedIndex + dir + sel.options.length) % sel.options.length;
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+        sync();
+      } else if (e.key === "Escape") {
+        wrap.classList.remove("open");
+        trigger.setAttribute("aria-expanded", "false");
+      }
+    });
+
+    wrap.appendChild(trigger);
+    wrap.appendChild(menu);
+    wraps.push(wrap);
+    sync();
+  });
+
+  document.addEventListener("click", () => {
+    wraps.forEach((w) => {
+      w.classList.remove("open");
+      w.querySelector(".neo-select-trigger").setAttribute("aria-expanded", "false");
+    });
+  });
+}
+initNeoSelects();
+
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    $("pane-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+function setStatus(text, kind = "idle", source = null) {
+  const bar = $("statusBar");
+  bar.className = "status-bar" + (kind === "error" ? " error" : kind === "busy" ? " busy" : "");
+  $("statusText").innerHTML = kind === "busy" ? `<span class="spinner"></span>${escapeHtml(text)}` : escapeHtml(text);
+  if (source !== null) $("sourceLabel").textContent = source;
+}
+
+function setProgress(pct) {
+  const wrap = $("progressWrap");
+  if (pct == null || pct < 0 || pct >= 100) {
+    wrap.classList.remove("show");
+    $("progressFill").style.width = "0%";
+  } else {
+    wrap.classList.add("show");
+    $("progressFill").style.width = `${Math.max(2, pct)}%`;
+  }
+}
+
+async function ensureReady() {
+  if (engine.ready) return;
+  const info = await engine.init((p) => {
+    const label = p.cached ? `Loading cached ${p.stage}…` : `Downloading ${p.stage} (${p.pct}%)…`;
+    setStatus(label, "busy", p.stage);
+    setProgress(p.cached ? null : p.pct);
+  });
+  setProgress(null);
+  $("engineBadge").innerHTML = `<span class="dot"></span> Model Hot (${info.loadMs.toFixed(0)} ms)`;
+  $("preloadBtn").textContent = "Model Ready ✓";
+  $("preloadBtn").disabled = true;
+}
+
+$("preloadBtn").addEventListener("click", async () => {
+  try {
+    await ensureReady();
+    setStatus("Khmer model cached & ready offline in IndexedDB.", "idle", "ready");
+  } catch (err) {
+    setProgress(null);
+    setStatus("Failed to load WASM model: " + (err?.message || err), "error", "error");
+  }
+});
+
+$("clearCacheBtn").addEventListener("click", async () => {
+  if (isRecording) return;
+  engine.terminate();
+  await clearModelCache();
+  $("preloadBtn").disabled = false;
+  $("preloadBtn").textContent = "Preload Model";
+  $("engineBadge").innerHTML = `<span class="dot"></span> 100% Browser WASM`;
+  setStatus("Cleared offline IndexedDB cache. Model will re-download on next use.", "idle", "cache cleared");
+});
+
+function setPlayerSource(url) {
+  if (currentAudioUrl && currentAudioUrl.startsWith("blob:")) URL.revokeObjectURL(currentAudioUrl);
+  currentAudioUrl = url;
+  const p = $("player");
+  p.src = url;
+  p.style.display = "block";
+}
+
+function renderUnitsInteractive(units) {
+  currentUnits = units || [];
+  currentTranscript = formatKhmerWords(currentUnits);
+  const box = $("transcriptBox"), grid = $("unitsGrid");
+  box.innerHTML = ""; grid.innerHTML = "";
+
+  if (!currentUnits.length) {
+    box.innerHTML = `<span class="transcript-empty">(No speech detected)</span>`;
+  } else {
+    currentUnits.forEach((u, idx) => {
+      if (idx > 0 && !u.join && !u.text.startsWith("\n")) box.appendChild(document.createTextNode(" "));
+      const span = document.createElement("span");
+      span.className = "w";
+      span.title = `${(u.start || 0).toFixed(2)}s – ${(u.end || 0).toFixed(2)}s`;
+      span.textContent = u.text;
+      span.addEventListener("click", () => seekTo(u.start || 0));
+      box.appendChild(span);
+
+      const chip = document.createElement("div");
+      chip.className = "unit-chip";
+      chip.innerHTML = `<span class="unit-text">${escapeHtml(u.text)}</span><span class="unit-time">${(u.start || 0).toFixed(2)}s</span>`;
+      chip.addEventListener("click", () => seekTo(u.start || 0));
+      grid.appendChild(chip);
+    });
+  }
+
+  $("srtBtn").disabled = !currentUnits.length;
+  $("vttBtn").disabled = !currentUnits.length;
+  $("toggleUnitsBtn").disabled = !currentUnits.length;
+  $("toggleUnitsBtn").textContent = `Timestamps (${currentUnits.length})`;
+  $("toggleJsonBtn").disabled = !currentUnits.length;
+  $("copyBtn").disabled = !currentTranscript;
+  $("jsonBox").textContent = JSON.stringify({ text: currentTranscript, units: currentUnits }, null, 2);
+}
+
+function seekTo(sec) {
+  const p = $("player");
+  if (!p.src) return;
+  p.currentTime = Math.max(0, sec);
+  p.play().catch(() => {});
+}
+
+$("player").addEventListener("timeupdate", () => {
+  const t = $("player").currentTime;
+  const spans = $("transcriptBox").querySelectorAll(".w");
+  const chips = $("unitsGrid").querySelectorAll(".unit-chip");
+  for (let i = 0; i < currentUnits.length; i++) {
+    const u = currentUnits[i];
+    const on = t >= (u.start || 0) - 0.03 && t <= (u.end || 0) + 0.08;
+    if (spans[i]) spans[i].classList.toggle("active", on);
+    if (chips[i]) chips[i].classList.toggle("active", on);
+  }
+});
+
+function downloadSubtitle(kind) {
+  if (!currentUnits.length) return;
+  const content = kind === "srt" ? formatSrt(currentUnits) : formatVtt(currentUnits);
+  const blob = new Blob([content], { type: kind === "srt" ? "application/x-subrip;charset=utf-8" : "text/vtt;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `khmer-tinyasr.${kind}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$("srtBtn").addEventListener("click", () => downloadSubtitle("srt"));
+$("vttBtn").addEventListener("click", () => downloadSubtitle("vtt"));
+$("toggleUnitsBtn").addEventListener("click", () => $("unitsPanel").classList.toggle("open"));
+$("toggleJsonBtn").addEventListener("click", () => $("jsonPanel").classList.toggle("open"));
+$("copyBtn").addEventListener("click", async () => {
+  if (!currentTranscript) return;
+  try {
+    await navigator.clipboard.writeText(currentTranscript);
+    $("copyBtn").textContent = "Copied!";
+    setTimeout(() => ($("copyBtn").textContent = "Copy Text"), 1400);
+  } catch {}
+});
+
+function encodeWav16k(samples, sampleRate = 16000) {
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buf);
+  const ws = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+  ws(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); ws(8, "WAVE");
+  ws(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  ws(36, "data"); view.setUint32(40, samples.length * 2, true);
+  let off = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    off += 2;
+  }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+function resampleBlock(input, srcRate) {
+  if (srcRate === 16000) return input;
+  const ratio = srcRate / 16000, outLen = Math.round(input.length / ratio);
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio, idx = Math.floor(pos), frac = pos - idx;
+    const a = input[idx] || 0, b = input[idx + 1] ?? a;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+
+function mergeChunks16k(chunks) {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const merged = new Float32Array(total);
+  let off = 0;
+  for (const c of chunks) { merged.set(c, off); off += c.length; }
+  return merged;
+}
+
+async function decodeMediaTo16kPcm(file) {
+  const arr = await file.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  try {
+    const decoded = await ctx.decodeAudioData(arr);
+    const len = Math.max(1, Math.ceil(decoded.duration * 16000));
+    const offline = new OfflineAudioContext(1, len, 16000);
+    const src = offline.createBufferSource();
+    src.buffer = decoded;
+    src.connect(offline.destination);
+    src.start(0);
+    const rendered = await offline.startRendering();
+    return rendered.getChannelData(0);
+  } finally {
+    await ctx.close();
+  }
+}
+
+function renderLiveTranscript() {
+  const box = $("transcriptBox");
+  const cText = formatKhmerWords(liveCommitted);
+  const oText = formatKhmerWords(liveOpen);
+  const tText = formatKhmerWords(liveTail);
+  if (!cText && !oText && !tText) {
+    box.innerHTML = `<span class="transcript-empty">Listening offline… speak Khmer now.</span>`;
+    return;
+  }
+  let html = "";
+  if (cText) html += `<span>${escapeHtml(cText)}</span>`;
+  if (oText) html += `${cText ? " " : ""}<span class="live-open">${escapeHtml(oText)}</span>`;
+  if (tText) html += `${cText || oText ? " " : ""}<span class="live-tail">${escapeHtml(tText)}</span>`;
+  box.innerHTML = html;
+}
+
+function handleWasmEvents(events) {
+  for (const ev of events) {
+    if (ev.type === "partial") {
+      liveOpen = ev.open || [];
+      liveTail = ev.tail || [];
+      renderLiveTranscript();
+    } else if (ev.type === "commit") {
+      liveCommitted.push(...(ev.words || []));
+      liveOpen = [];
+      liveTail = [];
+      renderLiveTranscript();
+    } else if (ev.type === "replace") {
+      liveCommitted = ev.words || [];
+      liveOpen = [];
+      liveTail = [];
+      renderLiveTranscript();
+    }
+  }
+}
+
+// File upload
+async function handleFile(file) {
+  if (!file || isRecording) return;
+  try {
+    await ensureReady();
+    setPlayerSource(URL.createObjectURL(file));
+    setStatus(`Decoding ${file.name} in browser…`, "busy", file.name);
+    const pcm = await decodeMediaTo16kPcm(file);
+
+    liveCommitted = []; liveOpen = []; liveTail = [];
+    const lang = $("langSelect").value;
+    const beam = Number($("beamSelect").value);
+    setStatus(`Transcribing ${file.name} offline (${lang}, beam ${beam})…`, "busy", file.name);
+    setProgress(2);
+
+    const res = await engine.transcribePcm(pcm, {
+      lang,
+      beam,
+      onEvents: (evs) => handleWasmEvents(evs),
+      onProgress: (pct) => {
+        setStatus(`Transcribing ${file.name} offline (${pct}%)…`, "busy", file.name);
+        setProgress(pct);
+      },
+    });
+    setProgress(null);
+    $("metricsRow").style.display = "grid";
+    $("mDur").textContent = `${res.duration.toFixed(2)}s`;
+    $("mTime").textContent = `${(res.elapsed * 1000).toFixed(0)} ms`;
+    $("mSpeed").textContent = res.rtf > 0 ? `${(1 / res.rtf).toFixed(1)}× RT` : "—";
+    $("mRuntime").textContent = "WASM offline";
+    renderUnitsInteractive(res.words);
+    setStatus(`Done · ${res.duration.toFixed(2)}s audio · ${res.words.length} Khmer units`, "idle", file.name);
+  } catch (err) {
+    setProgress(null);
+    setStatus("Transcription failed: " + (err?.message || err), "error", file.name);
+  }
+}
+
+const dz = $("dropzone");
+$("fileInput").addEventListener("change", (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); e.target.value = ""; });
+dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dragover"); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+
+// Waveform
+function drawIdleWave() {
+  const c = $("wave"), g = c.getContext("2d");
+  g.clearRect(0, 0, c.width, c.height);
+  g.strokeStyle = "#d4d4d8"; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(0, c.height / 2); g.lineTo(c.width, c.height / 2); g.stroke();
+}
+drawIdleWave();
+
+function drawWave() {
+  if (!analyser || !isRecording) return;
+  const c = $("wave"), g = c.getContext("2d");
+  const data = new Uint8Array(analyser.fftSize);
+  analyser.getByteTimeDomainData(data);
+  g.clearRect(0, 0, c.width, c.height);
+  g.strokeStyle = "#ea580c"; g.lineWidth = 2.5; g.beginPath();
+  const slice = c.width / data.length;
+  for (let i = 0; i < data.length; i++) {
+    const y = (data[i] / 128.0) * (c.height / 2);
+    if (i === 0) g.moveTo(0, y); else g.lineTo(i * slice, y);
+  }
+  g.stroke();
+  waveRaf = requestAnimationFrame(drawWave);
+}
+
+// Live Offline Microphone
+$("recBtn").addEventListener("click", async () => {
+  const btn = $("recBtn");
+  if (!isRecording) {
+    try {
+      btn.disabled = true;
+      await ensureReady();
+      recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const srcRate = audioCtx.sampleRate;
+      recSource = audioCtx.createMediaStreamSource(recStream);
+      analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024;
+      recNode = audioCtx.createScriptProcessor(4096, 1, 1);
+      recChunks16k = [];
+      liveCommitted = []; liveOpen = []; liveTail = [];
+
+      const lang = $("langSelect").value;
+      const beam = Number($("beamSelect").value);
+      engine.startSession({
+        lang,
+        beam,
+        onEvents: (evs) => handleWasmEvents(evs),
+        onError: (err) => setStatus("WASM error: " + err.message, "error", "wasm"),
+      });
+
+      recNode.onaudioprocess = (e) => {
+        if (!isRecording) return;
+        const f16 = resampleBlock(new Float32Array(e.inputBuffer.getChannelData(0)), srcRate);
+        recChunks16k.push(f16);
+        engine.pushAudio(f16);
+      };
+      recSource.connect(analyser); analyser.connect(recNode); recNode.connect(audioCtx.destination);
+
+      isRecording = true;
+      recStartTs = performance.now();
+      btn.disabled = false;
+      btn.textContent = "■ Stop Offline Dictation";
+      btn.classList.add("recording");
+      $("metricsRow").style.display = "grid";
+      $("mDur").textContent = "live"; $("mTime").textContent = "offline"; $("mSpeed").textContent = "realtime"; $("mRuntime").textContent = "WASM live";
+      setStatus(`Listening offline (${lang}, beam ${beam}) — speak Khmer…`, "busy", "wasm live");
+      renderLiveTranscript();
+
+      recTimerId = setInterval(() => {
+        const s = (performance.now() - recStartTs) / 1000;
+        $("recTimer").textContent = `${Math.floor(s / 60).toString().padStart(2, "0")}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+      }, 100);
+      drawWave();
+    } catch (err) {
+      btn.disabled = false;
+      setProgress(null);
+      setStatus("Microphone / WASM error: " + (err?.message || err), "error", "mic");
+    }
+  } else {
+    isRecording = false;
+    clearInterval(recTimerId);
+    cancelAnimationFrame(waveRaf);
+    btn.textContent = "● Start Offline Dictation";
+    btn.classList.remove("recording");
+    if (recNode) recNode.disconnect();
+    if (analyser) analyser.disconnect();
+    if (recSource) recSource.disconnect();
+    if (recStream) recStream.getTracks().forEach((t) => t.stop());
+    if (audioCtx) { await audioCtx.close(); audioCtx = null; }
+    drawIdleWave();
+
+    setStatus("Finalizing offline transcript…", "busy", "wasm");
+    await engine.stopSession();
+    const pcm = mergeChunks16k(recChunks16k);
+    const dur = pcm.length / 16000;
+    $("mDur").textContent = `${dur.toFixed(2)}s`;
+    $("mTime").textContent = "live";
+    if (pcm.length > 0) setPlayerSource(URL.createObjectURL(encodeWav16k(pcm, 16000)));
+    renderUnitsInteractive(liveCommitted);
+    setStatus(`Offline session finished · ${dur.toFixed(2)}s audio · ${liveCommitted.length} Khmer units`, "idle", "wasm");
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a Security Vulnerability
+    url: https://github.com/hoooeg/khmer-tinyasr/security/advisories/new
+    about: Privately report security vulnerabilities without opening a public issue.
+  - name: API Reference & Docs
+    url: https://github.com/hoooeg/khmer-tinyasr/blob/main/docs/api.md
+    about: Check the REST & WebSocket API reference before opening a question.

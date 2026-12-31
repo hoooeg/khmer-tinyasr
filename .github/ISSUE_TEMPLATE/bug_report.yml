@@ -1,0 +1,80 @@
+name: Bug Report
+description: Report a bug, crash, decoding error, or unexpected behavior in Khmer TinyASR
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Please fill in the details below so we can reproduce and fix it quickly.
+        *(For security vulnerabilities, please use [Private Vulnerability Reporting](https://github.com/hoooeg/khmer-tinyasr/security/advisories/new) instead.)*
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - REST Server (/v1/audio/*)
+        - Real-Time WebSocket (/v1/realtime)
+        - Audio Decoder (WAV/MP3/OGG/Opus/FLAC/M4A)
+        - CLI (serve / transcribe / eval / batch / models)
+        - Embedded Studio Web UI (/ui)
+        - TypeScript / JS SDK (sdk/js)
+        - Python SDK (sdk/python)
+        - Browser WASM Component (sdk/wasm)
+        - Telegram Bot Example (examples/telegram-bot)
+        - Docker / CI / Release Binary
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `khmer-tinyasr --version` or `/health`
+      placeholder: "e.g. v0.3.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System / Environment
+      options:
+        - Windows (x86_64)
+        - Linux (x86_64)
+        - Linux (ARM64)
+        - macOS (Apple Silicon / arm64)
+        - Docker (ghcr.io/hoooeg/khmer-tinyasr)
+        - Browser (WASM)
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What Happened?
+      description: Describe the bug clearly, including expected vs. actual behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Include the exact command, API request, or audio format (e.g. 48 kHz stereo OGG/Opus, 16 kHz WAV) used.
+      placeholder: |
+        1. Run `khmer-tinyasr serve --port 8000`
+        2. Send `POST /v1/audio/transcriptions` with ...
+        3. Observe error ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Error Output
+      description: Paste relevant server logs, HTTP response JSON, or stack traces (redact any API keys).
+      render: shell
+    validations:
+      required: false
