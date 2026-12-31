@@ -10,7 +10,7 @@ Drop-in compatible with OpenAI Whisper SDKs — zero GPU required, ~30 MiB model
 
 ---
 
-## Features (`v0.2.0`)
+## Features (`v0.3.0`)
 
 - **Single native Rust binary + Docker image** — keeps `en-km.tzf`, Silero VAD, and `tinylid` hot in RAM (~120–150 MiB).
 - **OpenAI-compatible REST API** — `POST /v1/audio/transcriptions` (`json`, `verbose_json`, `text`, **`srt`**, **`vtt`**) works with official Python, TypeScript/Node, Go, and PHP OpenAI SDKs, n8n, Dify, and LangChain.

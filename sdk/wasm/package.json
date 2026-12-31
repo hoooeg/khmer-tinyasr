@@ -1,6 +1,6 @@
 {
   "name": "khmer-tinyasr-wasm",
-  "version": "0.3.0-dev",
+  "version": "0.3.0",
   "description": "Offline zero-backend Khmer speech-to-text Web Component (<khmer-tinyasr>) and WebAssembly engine powered by tinyasr.wasm + en-km.tzf with IndexedDB caching",
   "type": "module",
   "main": "./src/index.js",

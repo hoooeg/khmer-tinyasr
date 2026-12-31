@@ -1,4 +1,4 @@
-# Khmer TinyASR v0.2 — REST & WebSocket API Reference
+# Khmer TinyASR v0.3 — REST & WebSocket API Reference
 
 Base URL (default): `http://127.0.0.1:8000`
 

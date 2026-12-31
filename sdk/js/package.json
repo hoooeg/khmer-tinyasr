@@ -1,6 +1,6 @@
 {
   "name": "khmer-tinyasr",
-  "version": "0.3.0-dev",
+  "version": "0.3.0",
   "description": "Zero-dependency TypeScript/JavaScript client SDK for Khmer TinyASR (REST, SRT/VTT subtitles, and real-time WebSocket streaming for Browser & Node.js)",
   "type": "module",
   "main": "./src/index.js",

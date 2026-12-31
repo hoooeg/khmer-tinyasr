@@ -192,7 +192,7 @@ def run_suite(port: int, api_key: str | None = None):
     base = f"http://127.0.0.1:{port}"
     try:
         health = wait_health(base, proc)
-        assert health["status"] == "ok" and health["version"] == "0.2.0", health
+        assert health["status"] == "ok" and health["version"] == "0.3.0", health
         print(f"[port {port}] GET /health OK (v{health['version']}, load_ms={health['load_ms']}, auth={health['auth_enabled']})")
 
         with OPENER.open(base + "/ui", timeout=5) as r:
