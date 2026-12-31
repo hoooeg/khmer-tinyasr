@@ -46,6 +46,7 @@
     background: var(--bg);
     color: var(--ink);
     font-family: var(--font-ui);
+    scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -635,6 +636,239 @@
     margin: 10px 0 0;
   }
 
+  /* Developer Resources Section */
+  .dev-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .dev-head h2 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .dev-sub {
+    margin: 4px 0 0;
+    font-size: 13.5px;
+    color: var(--ink-muted);
+  }
+  .dev-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .dev-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px;
+    border-radius: var(--radius-sm);
+    background: var(--cream);
+    border: var(--border);
+    box-shadow: var(--shadow-md);
+    text-decoration: none;
+    text-align: left;
+    color: var(--ink);
+    cursor: pointer;
+    font-family: inherit;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s ease;
+  }
+  .dev-card:hover {
+    background: var(--peach);
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 0 var(--ink);
+  }
+  .dev-card.active {
+    background: var(--orange);
+    transform: translate(2px, 2px);
+    box-shadow: 1px 1px 0 0 var(--ink);
+  }
+  .dev-card.active .dev-tag {
+    background: var(--surface);
+  }
+  .dev-card.active .dev-card-desc {
+    color: var(--ink);
+  }
+  .dev-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+  .dev-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--orange);
+    border: 1.5px solid var(--ink);
+    color: var(--ink);
+  }
+  .dev-arrow {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .dev-card-title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .dev-card-desc {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--ink-muted);
+  }
+
+  /* In-page Developer Documentation Viewer */
+  .doc-viewer {
+    background: var(--bg);
+    border: var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-md);
+    padding: 20px 22px;
+  }
+  .doc-pane { display: none; }
+  .doc-pane.active { display: block; }
+  .doc-pane h3 {
+    margin: 0 0 8px;
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .doc-pane h4 {
+    margin: 18px 0 8px;
+    font-family: var(--font-display);
+    font-size: 13.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+  }
+  .doc-pane p, .doc-pane li {
+    font-size: 13.5px;
+    line-height: 1.8;
+    color: var(--ink-muted);
+    margin: 6px 0;
+  }
+  .doc-pane ul, .doc-pane ol {
+    margin: 6px 0 12px;
+    padding-left: 20px;
+  }
+  .doc-pane code {
+    display: inline-block;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.4;
+    background: var(--peach);
+    border: 1px solid rgba(24, 24, 27, 0.25);
+    border-radius: 4px;
+    padding: 1px 6px;
+    color: var(--ink);
+  }
+  .doc-pane pre.code-box code {
+    display: inline;
+    white-space: inherit;
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font-size: inherit;
+  }
+  .code-wrap {
+    position: relative;
+    margin: 10px 0 14px;
+  }
+  .code-wrap pre.code-box {
+    margin: 0;
+    padding-right: 84px;
+  }
+  .code-copy-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 4px 10px;
+    font: 700 11px var(--font-mono);
+    background: var(--orange);
+    color: var(--ink);
+    border: 1.5px solid var(--ink);
+    border-radius: 6px;
+    cursor: pointer;
+    box-shadow: 2px 2px 0 0 #000;
+  }
+  .code-copy-btn:hover { background: var(--orange-hover); }
+  .doc-btn-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 12px 0 16px;
+  }
+  .doc-btn-row a.btn { text-decoration: none; }
+
+  .endpoints-wrap {
+    overflow-x: auto;
+    border: var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    margin: 10px 0 14px;
+  }
+  .endpoints-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .endpoints-table th {
+    text-align: left;
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    background: var(--cream);
+    padding: 9px 12px;
+    border-bottom: var(--border);
+  }
+  .endpoints-table td {
+    padding: 10px 12px;
+    line-height: 1.75;
+    border-bottom: 1px solid rgba(24, 24, 27, 0.12);
+    vertical-align: middle;
+  }
+  .endpoints-table tr:last-child td { border-bottom: none; }
+  .method-pill {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 5px;
+    border: 1.5px solid var(--ink);
+    background: var(--surface);
+  }
+  .method-pill.post { background: var(--orange); }
+  .method-pill.ws { background: var(--green-bg); }
+  .ep-path {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
   footer {
     text-align: center;
     font-size: 12.5px;
@@ -664,6 +898,7 @@
     </a>
     <div class="nav-right">
       <div class="badge" id="engineBadge"><span class="dot"></span> 100% Browser WASM</div>
+      <a class="nav-link" href="#developers">Developers</a>
       <a class="nav-link" href="https://github.com/hoooeg/khmer-tinyasr" target="_blank" rel="noopener">GitHub</a>
       <a class="nav-link" href="https://github.com/hoooeg/khmer-tinyasr/releases" target="_blank" rel="noopener">Releases</a>
     </div>
@@ -803,32 +1038,317 @@ curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
     </div>
   </section>
 
+  <section class="card" id="developers">
+    <div class="dev-head">
+      <div>
+        <h2>Developer Resources</h2>
+        <p class="dev-sub">Select a topic below to read the full integration guide right here — no redirects.</p>
+      </div>
+      <div class="format-pills" style="margin-top: 0;">
+        <span class="format-pill">OpenAI Whisper Drop-in</span>
+        <span class="format-pill">Apache-2.0</span>
+        <span class="format-pill">CPU-Only</span>
+      </div>
+    </div>
+
+    <div class="dev-grid" id="devCardGrid">
+      <button type="button" class="dev-card active" data-doc="api">
+        <div class="dev-card-top"><span class="dev-tag">Docs</span><span class="dev-arrow">↓</span></div>
+        <div class="dev-card-title">REST &amp; WebSocket API</div>
+        <div class="dev-card-desc">Endpoints, parameters, SRT/VTT subtitles, auth headers, and live WebSocket JSON events.</div>
+      </button>
+      <button type="button" class="dev-card" data-doc="postman">
+        <div class="dev-card-top"><span class="dev-tag">Postman</span><span class="dev-arrow">↓</span></div>
+        <div class="dev-card-title">Postman Collection</div>
+        <div class="dev-card-desc">Download the 17-request v2.1 collection &amp; environment directly and test REST + WS locally.</div>
+      </button>
+      <button type="button" class="dev-card" data-doc="js">
+        <div class="dev-card-top"><span class="dev-tag">TS / JS</span><span class="dev-arrow">↓</span></div>
+        <div class="dev-card-title">TypeScript / JS SDK</div>
+        <div class="dev-card-desc">Zero-dependency ESM client for Browser &amp; Node 18+ with typed REST, subtitles, and mic helper.</div>
+      </button>
+      <button type="button" class="dev-card" data-doc="python">
+        <div class="dev-card-top"><span class="dev-tag">Python</span><span class="dev-arrow">↓</span></div>
+        <div class="dev-card-title">Python SDK (Stdlib Only)</div>
+        <div class="dev-card-desc">Pure Python 3.9+ client with zero pip dependencies, WebSocket streaming, and CER scoring.</div>
+      </button>
+      <button type="button" class="dev-card" data-doc="wasm">
+        <div class="dev-card-top"><span class="dev-tag">WASM</span><span class="dev-arrow">↓</span></div>
+        <div class="dev-card-title">&lt;khmer-tinyasr&gt; Component</div>
+        <div class="dev-card-desc">Drop-in offline Web Component powered by tinyasr.wasm with IndexedDB caching.</div>
+      </button>
+      <button type="button" class="dev-card" data-doc="examples">
+        <div class="dev-card-top"><span class="dev-tag">Self-Host</span><span class="dev-arrow">↓</span></div>
+        <div class="dev-card-title">Docker, CLI, Bot &amp; HTTP</div>
+        <div class="dev-card-desc">Run with Docker or binary, batch folder CLI, Telegram voice-note bot, and plain Go/PHP examples.</div>
+      </button>
+    </div>
+
+    <div class="doc-viewer">
+      <!-- 1. REST & WebSocket API -->
+      <div class="doc-pane active" id="doc-api">
+        <h3>REST &amp; WebSocket API Reference (v0.3)</h3>
+        <p>Default local base URL: <code>http://127.0.0.1:8000</code>. When <code>KHMER_TINYASR_API_KEY</code> is set, pass <code>Authorization: Bearer &lt;key&gt;</code>, <code>X-API-Key: &lt;key&gt;</code>, or <code>?api_key=&lt;key&gt;</code> on <code>WS /v1/realtime</code>.</p>
+
+        <h4>Endpoints</h4>
+        <div class="endpoints-wrap">
+          <table class="endpoints-table">
+            <thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr></thead>
+            <tbody>
+              <tr><td><span class="method-pill post">POST</span></td><td class="ep-path">/v1/audio/transcriptions</td><td>Multipart or raw binary audio (WAV, MP3, OGG/Opus, FLAC, M4A) → <code>json</code>, <code>verbose_json</code>, <code>text</code>, <code>srt</code>, <code>vtt</code></td></tr>
+              <tr><td><span class="method-pill post">POST</span></td><td class="ep-path">/v1/audio/detect-language</td><td>Detect Khmer (<code>km</code>) vs English (<code>en</code>) via <code>tinylid</code> + Silero VAD</td></tr>
+              <tr><td><span class="method-pill ws">WS</span></td><td class="ep-path">/v1/realtime</td><td>Stream 16 kHz PCM16/f32 binary frames → live <code>partial</code>, <code>eou</code>, <code>commit</code>, <code>done</code> events</td></tr>
+              <tr><td><span class="method-pill">GET</span></td><td class="ep-path">/v1/models</td><td>OpenAI-compatible model listing (<code>khmer-tinyasr-v1</code>, <code>en-km</code>, <code>whisper-1</code>)</td></tr>
+              <tr><td><span class="method-pill">GET</span></td><td class="ep-path">/health &amp; /metrics</td><td>Readiness probe, concurrency limits, and Prometheus metrics</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>Transcription Parameters (<code>POST /v1/audio/transcriptions</code>)</h4>
+        <div class="endpoints-wrap">
+          <table class="endpoints-table">
+            <thead><tr><th>Field</th><th>Default</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td class="ep-path">file</td><td><em>required</em></td><td>Audio file (<code>wav</code>, <code>mp3</code>, <code>ogg</code>/<code>oga</code> Opus, <code>flac</code>, <code>m4a</code>) — or send raw bytes with <code>?filename=</code></td></tr>
+              <tr><td class="ep-path">language</td><td><code>km</code></td><td><code>km</code> (Khmer), <code>en</code> (English), or <code>auto</code> (auto-select via <code>tinylid</code>)</td></tr>
+              <tr><td class="ep-path">response_format</td><td><code>json</code></td><td><code>json</code>, <code>verbose_json</code> (timestamps + RTF metrics), <code>text</code>, <code>srt</code>, or <code>vtt</code></td></tr>
+              <tr><td class="ep-path">beam</td><td><code>4</code></td><td>Beam width <code>1</code>–<code>8</code> (<code>4</code> = best accuracy, <code>1</code> = fastest greedy)</td></tr>
+              <tr><td class="ep-path">prompt / hotwords</td><td><em>none</em></td><td>Context text or comma-separated phrases for BPE shallow-fusion biasing</td></tr>
+              <tr><td class="ep-path">reference</td><td><em>none</em></td><td>Optional ground-truth Khmer text; adds normalized <code>cer</code> report in <code>verbose_json</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>cURL &amp; Real-Time WebSocket Examples</h4>
+        <div class="code-wrap">
+          <button type="button" class="code-copy-btn">Copy</button>
+          <pre class="code-box"># Transcribe Khmer audio to JSON with timestamps &amp; speed metrics
+curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
+  -F "file=@khmer.wav" -F "language=km" -F "response_format=verbose_json"
+
+# Export broadcast-clean Khmer SubRip (.srt) subtitles
+curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
+  -F "file=@voice.ogg" -F "language=km" -F "response_format=srt" > khmer.srt
+
+# Real-Time WebSocket (send binary 16 kHz mono PCM16 frames, then {"type":"finish"})
+# ws://127.0.0.1:8000/v1/realtime?language=km&amp;sample_rate=16000&amp;format=pcm16&amp;beam=4</pre>
+        </div>
+      </div>
+
+      <!-- 2. Postman Collection -->
+      <div class="doc-pane" id="doc-postman">
+        <h3>Postman Collection (17 Ready-to-Run Requests)</h3>
+        <p>Import our Postman v2.1 collection and local environment to test every endpoint — including health, Prometheus metrics, multipart uploads, raw binary uploads, SRT/VTT subtitles, language detection, auth headers, and error validation.</p>
+
+        <div class="doc-btn-row">
+          <a class="btn btn-sm btn-primary" href="./downloads/khmer-tinyasr.postman_collection.json" download>Download Collection (.json)</a>
+          <a class="btn btn-sm" href="./downloads/khmer-tinyasr.local.postman_environment.json" download>Download Environment (.json)</a>
+        </div>
+
+        <h4>Quick Start Steps</h4>
+        <ol>
+          <li>Start your local server: <code>khmer-tinyasr serve --port 8000</code></li>
+          <li>In Postman, click <strong>Import</strong> and drop both downloaded JSON files.</li>
+          <li>If auth is enabled (<code>--api-key</code>), set <code>api_key</code> in variables — the collection pre-request script adds <code>Authorization: Bearer &lt;key&gt;</code> automatically.</li>
+          <li>For upload requests, open <strong>Body → form-data</strong> (or <strong>binary</strong>) and select any <code>.wav</code>, <code>.mp3</code>, <code>.ogg</code>, <code>.flac</code>, or <code>.m4a</code> file.</li>
+        </ol>
+
+        <h4>Testing Live WebSocket in Postman</h4>
+        <p>Click <strong>New (Ctrl + N) → WebSocket</strong> (separate from HTTP tabs) and connect to:</p>
+        <div class="code-wrap">
+          <button type="button" class="code-copy-btn">Copy</button>
+          <pre class="code-box">ws://127.0.0.1:8000/v1/realtime?language=km&amp;sample_rate=16000&amp;format=pcm16</pre>
+        </div>
+        <p>You will immediately receive a <code>{"type":"ready", ...}</code> message. Send <code>{"type":"ping"}</code> to verify <code>{"type":"pong"}</code>, and <code>{"type":"finish"}</code> to close cleanly.</p>
+      </div>
+
+      <!-- 3. TypeScript / JS SDK -->
+      <div class="doc-pane" id="doc-js">
+        <h3>TypeScript / JavaScript SDK (Zero Dependencies)</h3>
+        <p>Universal ESM client with bundled TypeScript declarations (<code>.d.ts</code>). Works natively in modern browsers, Node.js 18+, Bun, and Deno using built-in <code>fetch</code>, <code>FormData</code>, and <code>WebSocket</code>.</p>
+
+        <h4>REST Transcription, Subtitles &amp; Language Detection</h4>
+        <div class="code-wrap">
+          <button type="button" class="code-copy-btn">Copy</button>
+          <pre class="code-box">import { KhmerTinyASR } from "khmer-tinyasr";
+
+const asr = new KhmerTinyASR({
+  baseUrl: "http://127.0.0.1:8000",
+  apiKey: process.env.KHMER_TINYASR_API_KEY, // optional
+});
+
+// 1. Verbose JSON with timestamps, Khmer units &amp; speed metrics
+const res = await asr.transcribe(audioBlob, {
+  language: "km",
+  responseFormat: "verbose_json",
+  hotwords: ["ភ្នំពេញ", "សៀមរាប"],
+});
+console.log(res.text, `${res.metrics.speed_x_realtime.toFixed(1)}x RT`);
+
+// 2. Khmer SRT or WebVTT subtitles
+const srt = await asr.subtitles(audioBlob, { format: "srt", language: "km" });
+
+// 3. Language detection (km vs en)
+const lid = await asr.detectLanguage(audioBlob);
+console.log(lid.detected, lid.probability);</pre>
+        </div>
+
+        <h4>1-Call Live Browser Microphone Streaming</h4>
+        <div class="code-wrap">
+          <button type="button" class="code-copy-btn">Copy</button>
+          <pre class="code-box">const mic = await asr.startMicStream({
+  language: "km",
+  beam: 4,
+  onPartial: (ev) =&gt; console.log("live:", ev.open_text),
+  onCommit: (ev) =&gt; console.log("final:", ev.text),
+  onEou: (ev) =&gt; console.log("end of turn:", ev.p),
+});
+
+// Stop and flush final commit
+const { text, units } = await mic.stop();</pre>
+        </div>
+      </div>
+
+      <!-- 4. Python SDK -->
+      <div class="doc-pane" id="doc-python">
+        <h3>Python SDK (Pure Standard Library)</h3>
+        <p>Installable Python 3.9+ package with <strong>zero third-party pip dependencies</strong>, frozen dataclasses, RFC 6455 fragmented WebSocket streaming, Khmer subtitle builder, and normalized CER evaluation.</p>
+
+        <h4>Khmer TinyASR Python Client</h4>
+        <div class="code-wrap">
+          <button type="button" class="code-copy-btn">Copy</button>
+          <pre class="code-box">from khmer_tinyasr import KhmerTinyASR, compute_cer
+
+asr = KhmerTinyASR("http://127.0.0.1:8000", api_key=None)
+
+# Transcribe any WAV / MP3 / OGG Opus / FLAC / M4A file
+res = asr.transcribe("khmer.wav", language="km", hotwords=["ភ្នំពេញ"])
+print(res.text)
+print(f"Speed: {res.metrics.speed_x_realtime:.1f}x RT")
+
+# Export Khmer SRT subtitles directly
+srt = asr.subtitles("khmer.ogg", fmt="srt")
+
+# Stream a WAV file in realtime chunks over WS /v1/realtime
+for ev in asr.stream_wav("khmer.wav", language="km"):
+    if ev.type == "commit":
+        print("LIVE:", ev.text)</pre>
+        </div>
+
+        <h4>OpenAI Python SDK Drop-In Alternative</h4>
+        <div class="code-wrap">
+          <button type="button" class="code-copy-btn">Copy</button>
+          <pre class="code-box">from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8000/v1", api_key="local")
+with open("khmer.wav", "rb") as f:
+    out = client.audio.transcriptions.create(
+        model="khmer-tinyasr-v1",
+        file=f,
+        language="km",
+    )
+print(out.text)</pre>
+        </div>
+      </div>
+
+      <!-- 5. Offline WASM Component -->
+      <div class="doc-pane" id="doc-wasm">
+        <h3>Offline Browser Web Component (<code>&lt;khmer-tinyasr&gt;</code>)</h3>
+        <p>Embed 100% client-side Khmer speech-to-text into any web app (React, Vue, Svelte, or plain HTML) with zero backend servers and no <code>COOP</code>/<code>COEP</code> headers required. Models download once (~32 MB) and stay cached offline in IndexedDB.</p>
+
+        <h4>Drop-In HTML Usage</h4>
+        <div class="code-wrap">
+          <button type="button" class="code-copy-btn">Copy</button>
+          <pre class="code-box">&lt;script type="module"&gt;
+  import { defineKhmerTinyASRElement } from "khmer-tinyasr-wasm";
+  defineKhmerTinyASRElement();
+&lt;/script&gt;
+
+&lt;khmer-tinyasr id="asr" lang="km" beam="1" theme="light"&gt;&lt;/khmer-tinyasr&gt;
+
+&lt;script&gt;
+  const el = document.getElementById("asr");
+  el.addEventListener("khmer-commit", (e) =&gt; console.log("Committed:", e.detail.text));
+  el.addEventListener("khmer-done", (e) =&gt; console.log("Final:", e.detail.text));
+&lt;/script&gt;</pre>
+        </div>
+
+        <h4>Attributes &amp; Events</h4>
+        <div class="endpoints-wrap">
+          <table class="endpoints-table">
+            <thead><tr><th>Attribute / Event</th><th>Values / Payload</th></tr></thead>
+            <tbody>
+              <tr><td class="ep-path">lang / beam / theme</td><td><code>km</code> | <code>en</code> · beam <code>1</code>–<code>4</code> · <code>dark</code> | <code>light</code></td></tr>
+              <tr><td class="ep-path">wasm-url / model-url / vad-url</td><td>Override default CDN URLs with your own self-hosted mirror or Worker proxy</td></tr>
+              <tr><td class="ep-path">khmer-progress / khmer-ready</td><td>Model download percentage (<code>{ stage, pct, cached }</code>) and load latency</td></tr>
+              <tr><td class="ep-path">khmer-partial / khmer-commit / khmer-done</td><td>Live Khmer text updates, committed units with timestamps, and final transcript</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 6. Docker, CLI, Telegram Bot & Plain HTTP -->
+      <div class="doc-pane" id="doc-examples">
+        <h3>Self-Host: Docker, CLI, Telegram Bot &amp; Plain HTTP</h3>
+        <p>Run the native Rust engine on any CPU server (Linux, Windows, macOS) at <strong>60–70× realtime</strong> with ~150 MiB RAM and zero GPU.</p>
+
+        <h4>Docker &amp; CLI Commands</h4>
+        <div class="code-wrap">
+          <button type="button" class="code-copy-btn">Copy</button>
+          <pre class="code-box"># 1. Start Docker server (auto-downloads &amp; verifies SHA-256 models into /models)
+docker run -p 8000:8000 -v khmer_models:/models \
+  -e KHMER_TINYASR_API_KEY=my-secret \
+  ghcr.io/hoooeg/khmer-tinyasr:latest
+
+# 2. Single-file CLI transcription or SRT generation
+khmer-tinyasr transcribe khmer.ogg --lang km --format srt &gt; khmer.srt
+
+# 3. Batch-transcribe an entire folder of Khmer audio to JSONL
+khmer-tinyasr batch ./recordings --lang km --output transcripts.jsonl
+
+# 4. Benchmark Khmer CER &amp; speed against a dataset manifest
+khmer-tinyasr eval manifest.json --lang km</pre>
+        </div>
+
+        <h4>Telegram Khmer Voice-Note Bot (Native OGG/Opus)</h4>
+        <div class="code-wrap">
+          <button type="button" class="code-copy-btn">Copy</button>
+          <pre class="code-box"># Zero pip dependencies — transcribes Telegram .oga voice notes natively
+export TELEGRAM_BOT_TOKEN="123456:your-bot-token"
+export KHMER_TINYASR_URL="http://127.0.0.1:8000"
+export ALLOWED_CHAT_IDS=""   # optional comma-separated allowlist
+python examples/telegram-bot/bot.py</pre>
+        </div>
+
+        <h4>Zero-SDK Plain HTTP (Go &amp; PHP)</h4>
+        <div class="code-wrap">
+          <button type="button" class="code-copy-btn">Copy</button>
+          <pre class="code-box">// PHP (built-in cURL)
+$ch = curl_init("http://127.0.0.1:8000/v1/audio/transcriptions");
+curl_setopt_array($ch, [
+  CURLOPT_POST =&gt; true,
+  CURLOPT_RETURNTRANSFER =&gt; true,
+  CURLOPT_POSTFIELDS =&gt; ["file" =&gt; new CURLFile("khmer.wav"), "language" =&gt; "km"],
+]);
+echo curl_exec($ch);</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <footer>
     Khmer TinyASR · Open-source (Apache-2.0) · Powered by <a href="https://github.com/dkaraush/tinyasr" target="_blank" rel="noopener">tinyasr</a>
   </footer>
 </div>
 
-<script type="module">
-import { clearModelCache } from "./wasm/cache.js";
-import { KhmerWasmEngine, formatKhmerWords, formatSrt, formatVtt } from "./wasm/engine.js";
+<script>
+// Pure UI controls (works both on http(s):// and local file:// previews)
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const escapeHtml = (s) =>
+    String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-const $ = (id) => document.getElementById(id);
-const engine = new KhmerWasmEngine();
-
-let currentUnits = [];
-let currentTranscript = "";
-let currentAudioUrl = null;
-let isRecording = false;
-let audioCtx = null, recStream = null, recNode = null, recSource = null, analyser = null;
-let recChunks16k = [], recStartTs = 0, recTimerId = null, waveRaf = null;
-let liveCommitted = [], liveOpen = [], liveTail = [];
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
-// Custom neo-brutalist dropdowns
-function initNeoSelects() {
+  // Custom neo-brutalist dropdowns
   const wraps = [];
   document.querySelectorAll(".field select").forEach((sel) => {
     const wrap = document.createElement("div");
@@ -921,17 +1441,80 @@ function initNeoSelects() {
       w.querySelector(".neo-select-trigger").setAttribute("aria-expanded", "false");
     });
   });
-}
-initNeoSelects();
 
-document.querySelectorAll(".tab").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    $("pane-" + btn.dataset.tab).classList.add("active");
+  // Main tabs
+  document.querySelectorAll(".tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      $("pane-" + btn.dataset.tab).classList.add("active");
+    });
   });
-});
+
+  // Interactive Developer Documentation cards (no external redirects)
+  document.querySelectorAll("#devCardGrid .dev-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      document.querySelectorAll("#devCardGrid .dev-card").forEach((c) => c.classList.remove("active"));
+      document.querySelectorAll(".doc-pane").forEach((p) => p.classList.remove("active"));
+      card.classList.add("active");
+      const target = $("doc-" + card.dataset.doc);
+      if (target) target.classList.add("active");
+    });
+  });
+
+  // 1-click Copy buttons for every doc code block
+  document.querySelectorAll(".code-copy-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const pre = btn.parentElement && btn.parentElement.querySelector("pre.code-box");
+      if (!pre) return;
+      try {
+        await navigator.clipboard.writeText(pre.textContent);
+        btn.textContent = "Copied!";
+        setTimeout(() => (btn.textContent = "Copy"), 1300);
+      } catch {}
+    });
+  });
+
+  // Draw idle waveform line immediately
+  const c = $("wave");
+  if (c && c.getContext) {
+    const g = c.getContext("2d");
+    g.strokeStyle = "#d4d4d8";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(0, c.height / 2);
+    g.lineTo(c.width, c.height / 2);
+    g.stroke();
+  }
+
+  if (window.location.protocol === "file:") {
+    const st = $("statusText");
+    if (st) {
+      st.textContent = "Previewing via file:// — UI works here; serve over http(s):// (or deploy to Cloudflare) to run the WASM engine.";
+    }
+  }
+})();
+</script>
+
+<script type="module">
+import { clearModelCache } from "./wasm/cache.js";
+import { KhmerWasmEngine, formatKhmerWords, formatSrt, formatVtt } from "./wasm/engine.js";
+
+const $ = (id) => document.getElementById(id);
+const engine = new KhmerWasmEngine();
+
+let currentUnits = [];
+let currentTranscript = "";
+let currentAudioUrl = null;
+let isRecording = false;
+let audioCtx = null, recStream = null, recNode = null, recSource = null, analyser = null;
+let recChunks16k = [], recStartTs = 0, recTimerId = null, waveRaf = null;
+let liveCommitted = [], liveOpen = [], liveTail = [];
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
 
 function setStatus(text, kind = "idle", source = null) {
   const bar = $("statusBar");

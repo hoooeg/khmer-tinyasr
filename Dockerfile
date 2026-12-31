@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY Cargo.toml Cargo.lock* ./
 COPY crates ./crates
 COPY web ./web
+COPY docs ./docs
 
 RUN cargo build --release --bin khmer-tinyasr
 

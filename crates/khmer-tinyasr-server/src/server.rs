@@ -27,6 +27,10 @@ use crate::metrics::{GaugeGuard, ServerMetrics};
 use crate::realtime::ws_realtime;
 
 const STUDIO_HTML: &str = include_str!("../../../web/index.html");
+const POSTMAN_COLLECTION_JSON: &str =
+    include_str!("../../../docs/postman/khmer-tinyasr.postman_collection.json");
+const POSTMAN_ENV_JSON: &str =
+    include_str!("../../../docs/postman/khmer-tinyasr.local.postman_environment.json");
 
 #[derive(Clone)]
 pub struct AppState {
@@ -135,6 +139,8 @@ pub fn build_router(state: AppState, cors_origin: &str) -> Router {
     Router::new()
         .route("/", get(serve_ui))
         .route("/ui", get(serve_ui))
+        .route("/docs/postman/khmer-tinyasr.postman_collection.json", get(serve_postman_collection))
+        .route("/docs/postman/khmer-tinyasr.local.postman_environment.json", get(serve_postman_env))
         .route("/health", get(health))
         .route("/metrics", get(prometheus_metrics))
         .merge(api_routes)
@@ -251,6 +257,32 @@ async fn serve_ui() -> impl IntoResponse {
     (
         [(header::CACHE_CONTROL, "no-store")],
         Html(STUDIO_HTML),
+    )
+}
+
+async fn serve_postman_collection() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"khmer-tinyasr.postman_collection.json\"",
+            ),
+        ],
+        POSTMAN_COLLECTION_JSON,
+    )
+}
+
+async fn serve_postman_env() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "application/json; charset=utf-8"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"khmer-tinyasr.local.postman_environment.json\"",
+            ),
+        ],
+        POSTMAN_ENV_JSON,
     )
 }
 
