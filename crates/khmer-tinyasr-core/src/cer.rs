@@ -96,7 +96,7 @@ mod tests {
 
     #[test]
     fn identical_khmer_with_zwsp_and_punctuation_is_zero_cer() {
-        let reference = "សួស្តី​អ្នក​ទាំងអស់គ្នា។";
+        let reference = "សួស្តី\u{200b}អ្នក\u{200b}ទាំងអស់គ្នា។";
         let hypothesis = "សួស្តី អ្នកទាំងអស់គ្នា";
         let report = compute_cer(reference, hypothesis).unwrap();
         assert_eq!(report.edits, 0);
